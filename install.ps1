@@ -1,16 +1,17 @@
-#create venv
-#python -m venv venv
+#manually install node
 
-#activate venv
-.\venv\Scripts\Activate.ps1
+# Run these pip install commands from the command line if Jupyter Notebook is not yet installed.
+# Otherwise, see Google Collab link above for an in-notebook example
+pip install duckdb==0.9.2
 
-pip install duckdb==1.0.0
-#pip install ipykernel
-#pip install notebook
-pip install jupyterlab
-pip install jupysql matplotlib duckdb-engine
-#pip install sqlalchemy<2.0.29
-#pip install ipython-sql
-pip install pandas numpy
-# ImportError: cannot import name 'escape_string_literals_with_colon_prefix' from 'sql.parse'
-# pip install sqlparse
+# Install Jupyter Notebook (Note: you can also install JupyterLab: pip install jupyterlab) 
+pip install notebook
+
+# Install supporting libraries
+pip install jupysql
+pip install pandas
+pip install matplotlib
+pip install duckdb-engine
+
+$x = Get-ChildItem env:path
+$x.Value
