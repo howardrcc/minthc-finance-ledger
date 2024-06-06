@@ -1,0 +1,217 @@
+# Transaction Categorization Rules
+# These rules determine how transactions are automatically categorized
+
+# Rule evaluation order (first match wins)
+rule_order:
+  - bank_costs
+  - tax_payments
+  - income
+  - auto_costs
+  - office_costs
+  - insurance
+  - utilities
+  - parking
+  - telecom
+  - private
+  - other
+
+# Categorization rules
+rules:
+  bank_costs:
+    category: 'bankkosten'
+    priority: 1
+    conditions:
+      - field: 'description'
+        operator: 'contains'
+        values: ['Kosten gebruik']
+      - field: 'counterparty_name'
+        operator: 'is_null'
+        values: []
+    vat_deductible: false
+
+  tax_payments:
+    category: 'belasting'
+    priority: 1
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'equals'
+        values: ['Belastingdienst']
+    vat_deductible: false
+
+  income:
+    category: 'inkomsten'
+    priority: 2
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains'
+        values: ['RANDSTAD']
+      - field: 'amount'
+        operator: 'greater_than'
+        values: [0]
+    vat_deductible: false
+
+  auto_costs:
+    category: 'autokosten'
+    priority: 3
+    conditions:
+      - field: 'description'
+        operator: 'contains_any'
+        values: ['CCV*Laadpaal', 'HYUNDAI', 'refund']
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: 
+          - 'SHELL'
+          - 'Shell EV Charging'
+          - 'FUTURUMSHOP.NL B.V.'
+          - 'Gemeente Nijmegen via ING'
+          - 'Heuts.nl via MultiSafepay'
+    vat_deductible: true
+    vat_rate: 0.21
+
+  office_costs:
+    category: 'kantoorkosten'
+    priority: 3
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values:
+          - 'Amazon'
+          - 'AMZN'
+          - 'bol.com'
+          - 'Coolblue'
+          - 'Framework Computer Inc'
+          - '123inkt'
+    vat_deductible: true
+    vat_rate: 0.21
+
+  insurance:
+    category: 'verzekeringen'
+    priority: 3
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values:
+          - 'CENTRAAL BEHEER'
+          - 'N.V. Schadeverz.-Mij. Bo'
+    vat_deductible: false
+
+  utilities:
+    category: 'nutsvoorzieningen'
+    priority: 4
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values:
+          - 'ENECO'
+          - 'VATTENFALL'
+          - 'ESSENT'
+          - 'Liander'
+    vat_deductible: true
+    vat_rate: 0.21
+
+  parking:
+    category: 'parkeerkosten'
+    priority: 4
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains'
+        values: ['Gemeente Nijmegen']
+      - field: 'description'
+        operator: 'not_contains'
+        values: ['belasting', 'tax']
+    vat_deductible: false
+
+  telecom:
+    category: 'telefoonkosten'
+    priority: 4
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: ['Belsimpel', 'KPN', 'T-Mobile', 'Vodafone']
+    vat_deductible: true
+    vat_rate: 0.21
+
+  travel:
+    category: 'buitenland'
+    priority: 4
+    conditions:
+      - field: 'description'
+        operator: 'contains'
+        values: ['SANEF']
+      - field: 'description'
+        operator: 'contains'
+        values: ['FRFRANKRIJK']
+    vat_deductible: false
+
+  private:
+    category: 'prive'
+    priority: 5
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: ['CHING']
+    vat_deductible: false
+
+  other_services:
+    category: 'overige_diensten'
+    priority: 6
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: ['Kamer van Koophandel']
+    vat_deductible: true
+    vat_rate: 0.21
+
+  # Default fallback rule
+  other:
+    category: 'overig/prive/uitzoeken'
+    priority: 999
+    conditions: []
+    vat_deductible: false
+
+# Special handling rules
+special_rules:
+  # Override VAT calculation for specific merchants
+  vat_overrides:
+    # Shell charges different VAT rates for different countries
+    - counterparty_pattern: 'Shell EV Charging'
+      vat_calculation: 'from_receipt'  # Don't auto-calculate, use receipt data
+    
+    # Government entities typically don't charge VAT
+    - counterparty_pattern: 'Belastingdienst'
+      vat_rate: 0.0
+    
+    - counterparty_pattern: 'Gemeente'
+      vat_rate: 0.0
+
+  # Amount-based rules
+  amount_rules:
+    # Large amounts might need manual review
+    - condition:
+        field: 'amount'
+        operator: 'absolute_greater_than'
+        values: [5000]
+      action: 'flag_for_review'
+    
+    # Very small amounts might be fees
+    - condition:
+        field: 'amount'
+        operator: 'absolute_less_than'
+        values: [5]
+      suggested_category: 'bankkosten'
+
+# Custom field mappings for different contexts
+field_mappings:
+  tax_reporting:
+    income: ['inkomsten']
+    deductible_costs: 
+      - 'autokosten'
+      - 'kantoorkosten' 
+      - 'telefoonkosten'
+      - 'overige_diensten'
+    non_deductible:
+      - 'belasting'
+      - 'bankkosten'
+      - 'prive'
+      - 'verzekeringen'
+      - 'parkeerkosten'

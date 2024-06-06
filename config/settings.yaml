@@ -1,0 +1,137 @@
+# Finance Ledger Configuration
+# This file contains all configurable settings for the finance ledger system
+
+# System settings
+system:
+  encoding: 'utf-8'
+  default_currency: 'EUR'
+  date_formats:
+    - '%d-%m-%Y'
+    - '%Y-%m-%d'
+    - '%m/%d/%Y'
+
+# Platform-specific paths
+paths:
+  windows:
+    working_directory: 'C:\Users\howie\1.Documenten\MINT HC\database'
+    data_directory: 'C:\Users\howie\1.Documenten\MINT HC\database\ingestion'
+    database_directory: 'C:\Users\howie\1.Documenten\MINT HC\database'
+    database_filename: 'minthc.db'
+  
+  linux:
+    working_directory: '/home/{user}/workspace/finance-ledger'
+    data_directory: '/home/{user}/Documents/MINT HC/2023/transactiedata'
+    database_directory: '/home/{user}/workspace/finance-ledger'
+    database_filename: 'minthc.db'
+  
+  # Fallback/portable paths relative to project root
+  portable:
+    working_directory: './workspace'
+    data_directory: './data'
+    database_directory: './database'
+    database_filename: 'minthc.db'
+
+# Database settings
+database:
+  type: 'duckdb'
+  connection_timeout: 30
+  auto_close: true
+  backup_enabled: true
+  backup_frequency: 'daily'
+  
+  # DuckDB specific settings
+  duckdb:
+    memory_limit: '1GB'
+    threads: 4
+    temp_directory: null  # null = use default
+
+# Bank parser settings
+parsers:
+  asn:
+    enabled: true
+    encoding: 'utf-8'
+    file_pattern: 'transactie-historie_*.csv'
+    date_format: '%d-%m-%Y'
+    decimal_separator: '.'
+    thousands_separator: ','
+    
+  # Template for other banks
+  ing:
+    enabled: false
+    encoding: 'utf-8'
+    file_pattern: 'NL*INGB*.csv'
+    date_format: '%Y%m%d'
+
+# Validation settings
+validation:
+  enabled: true
+  strict_mode: false  # If true, validation errors stop processing
+  rules:
+    future_dates:
+      enabled: true
+      severity: 'warning'
+      max_days_ahead: 1
+    
+    extreme_amounts:
+      enabled: true
+      severity: 'warning'
+      threshold_multiplier: 3.0
+      absolute_threshold: 50000.0  # Amounts above this are always flagged
+    
+    duplicates:
+      enabled: true
+      severity: 'warning'
+      match_fields: ['booking_date', 'amount', 'description']
+      match_tolerance_days: 1
+    
+    zero_amounts:
+      enabled: true
+      severity: 'info'
+
+# Logging configuration
+logging:
+  level: 'INFO'  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  format: '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+  
+  # File logging
+  file:
+    enabled: true
+    filename: 'finance_ledger.log'
+    max_size_mb: 10
+    backup_count: 5
+    
+  # Console logging  
+  console:
+    enabled: true
+    level: 'INFO'
+
+# Reporting settings
+reporting:
+  default_currency: 'EUR'
+  vat_rate: 0.21
+  fiscal_year_start: '01-01'  # DD-MM format
+  
+  # Export settings
+  exports:
+    csv:
+      encoding: 'utf-8'
+      delimiter: ','
+      decimal: '.'
+    
+    excel:
+      engine: 'openpyxl'
+      datetime_format: 'YYYY-MM-DD'
+
+# Notification settings (future use)
+notifications:
+  enabled: false
+  email:
+    enabled: false
+    smtp_server: null
+    smtp_port: 587
+    username: null
+    # Note: passwords should be set via environment variables
+  
+  slack:
+    enabled: false
+    webhook_url: null
