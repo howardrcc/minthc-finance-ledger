@@ -1,8 +1,4 @@
-# CLAUDE.md
-
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-## Project Overview
+# Project Overview
 
 This is a professional finance ledger system built with Python, DuckDB, and configurable modules for analyzing bank transaction data. The system features generic ingestion patterns, rule-based categorization, data validation, and comprehensive configuration management.
 

@@ -38,14 +38,25 @@ class FinanceCLI:
         """Create the main argument parser."""
         parser = argparse.ArgumentParser(
             prog='finance-ledger',
-            description='Professional Finance Ledger System',
+            description='Professional Finance Ledger System with Data Lakehouse Architecture',
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog="""
 Examples:
-  finance-ledger process data/transactions.csv
-  finance-ledger process --bank asn --validate data/
+  # Data Pipeline Operations (Recommended)
+  finance-ledger pipeline data/transactions.csv --full
+  finance-ledger pipeline --status
+  finance-ledger pipeline --process
+  
+  # Legacy Processing (bypasses staging)
+  finance-ledger process data/transactions.csv --store-db
+  
+  # Database Operations
+  finance-ledger database --stats
+  finance-ledger database --categories --year 2024
+  finance-ledger database --query "SELECT * FROM vw_asn_transactie LIMIT 10"
+  
+  # System Management
   finance-ledger status
-  finance-ledger report --quarter 2024-Q1
   finance-ledger schedule --daily
             """
         )
@@ -98,6 +109,9 @@ Examples:
         
         # Database command
         self._add_database_command(subparsers)
+        
+        # Pipeline command
+        self._add_pipeline_command(subparsers)
         
         return parser
     
@@ -359,6 +373,13 @@ Examples:
             action='store_true',
             help='Initialize database schema'
         )
+        
+        db_parser.add_argument(
+            '--layer',
+            choices=['staging', 'integration', 'business'],
+            default='business',
+            help='Which data layer to query (default: business)'
+        )
     
     def run(self, args=None) -> int:
         """Run the CLI application."""
@@ -396,6 +417,8 @@ Examples:
                 return self._handle_config(args)
             elif args.command == 'database':
                 return self._handle_database(args)
+            elif args.command == 'pipeline':
+                return self._handle_pipeline(args)
             else:
                 parser.print_help()
                 return 1
@@ -694,18 +717,36 @@ Examples:
                 if args.stats:
                     stats = db.get_database_stats()
                     print("Database Statistics:")
-                    print(f"  Total transactions: {stats['total_transactions']}")
+                    print("="*50)
                     
-                    if stats['date_range']['earliest']:
-                        print(f"  Date range: {stats['date_range']['earliest']} to {stats['date_range']['latest']}")
+                    # Staging layer
+                    print("\nStaging Layer:")
+                    staging = stats['staging_layer']
+                    print(f"  Total records: {staging['total_records']}")
+                    print(f"  Processed: {staging['processed_records']}")
+                    print(f"  Errors: {staging['error_records']}")
+                    print(f"  Files ingested: {staging['unique_files']}")
                     
-                    print(f"  VAT deductible expenses: €{stats['vat_summary']['deductible_expenses']:,.2f}")
-                    print(f"  Potential VAT reclaim: €{stats['vat_summary']['potential_vat_reclaim']:,.2f}")
+                    # Integration layer
+                    print("\nIntegration Layer:")
+                    integration = stats['integration_layer']
+                    print(f"  Total records: {integration['total_records']}")
+                    print(f"  Current records: {integration['current_records']}")
+                    print(f"  Avg quality score: {integration['avg_quality_score']:.3f}")
                     
-                    if stats['categories']:
-                        print(f"\nTop categories:")
-                        for cat in stats['categories'][:5]:
-                            print(f"    {cat['category']}: {cat['count']} transactions")
+                    # Business layer
+                    print("\nBusiness Layer:")
+                    business = stats['business_layer']
+                    print(f"  Total transactions: {business['total_transactions']}")
+                    print(f"  Categories: {business['unique_categories']}")
+                    print(f"  VAT deductible expenses: €{business['deductible_expenses']:,.2f}")
+                    print(f"  Potential VAT reclaim: €{business['potential_vat_reclaim']:,.2f}")
+                    
+                    # Data quality
+                    if stats['data_quality']:
+                        print("\nData Quality Distribution:")
+                        for quality in stats['data_quality']:
+                            print(f"  {quality['validation_status']}: {quality['count']} records (avg score: {quality['avg_score']:.3f})")
                     
                     return 0
                 
@@ -722,8 +763,9 @@ Examples:
                 
                 if args.query:
                     try:
-                        result = db.query_transactions(query=args.query)
+                        result = db.query_transactions(query=args.query, layer=args.layer)
                         if not result.empty:
+                            print(f"Results from {args.layer} layer:")
                             print(result.to_string(index=False))
                         else:
                             print("Query returned no results")
@@ -786,6 +828,152 @@ Examples:
         elif format_type == 'excel':
             # Excel export would require pandas + openpyxl
             raise NotImplementedError("Excel export requires pandas and openpyxl")
+    
+    def _add_pipeline_command(self, subparsers):
+        """Add the pipeline command."""
+        pipeline_parser = subparsers.add_parser(
+            'pipeline',
+            help='Data pipeline operations',
+            description='Run data ingestion and processing pipelines'
+        )
+        
+        pipeline_parser.add_argument(
+            'input',
+            nargs='?',
+            help='Input CSV file or directory to process through pipeline',
+            type=Path
+        )
+        
+        pipeline_parser.add_argument(
+            '--ingest',
+            action='store_true',
+            help='Ingest CSV files to staging layer'
+        )
+        
+        pipeline_parser.add_argument(
+            '--process',
+            action='store_true',
+            help='Process staging records to integration layer'
+        )
+        
+        pipeline_parser.add_argument(
+            '--full',
+            action='store_true',
+            help='Run full pipeline: ingest + process'
+        )
+        
+        pipeline_parser.add_argument(
+            '--status',
+            action='store_true',
+            help='Show pipeline processing status'
+        )
+        
+        pipeline_parser.add_argument(
+            '--batch-size',
+            type=int,
+            default=1000,
+            help='Batch size for processing (default: 1000)'
+        )
+    
+    def _handle_pipeline(self, args) -> int:
+        """Handle the pipeline command."""
+        try:
+            with DuckDBManager() as db:
+                if args.status:
+                    status = db.get_pipeline_status()
+                    print("Pipeline Status:")
+                    print("="*30)
+                    staging = status['staging']
+                    print(f"Pending records: {staging['pending_records']}")
+                    print(f"Processed records: {staging['processed_records']}")
+                    print(f"Error records: {staging['error_records']}")
+                    
+                    if status['needs_processing']:
+                        print("\n[ACTION NEEDED] Run 'pipeline --process' to process pending records")
+                    else:
+                        print("\n[OK] All staging records processed")
+                    
+                    return 0
+                
+                if args.ingest and args.input:
+                    files_to_ingest = self._find_files(args.input)
+                    
+                    if not files_to_ingest:
+                        print("No CSV files found to ingest")
+                        return 1
+                    
+                    total_ingested = 0
+                    for file_path in files_to_ingest:
+                        print(f"Ingesting {file_path}...")
+                        result = db.ingest_csv_to_staging(str(file_path))
+                        
+                        if result['status'] == 'success':
+                            print(f"  [OK] Ingested {result['records']} records")
+                            total_ingested += result['records']
+                        elif result['status'] == 'skipped':
+                            print(f"  [SKIP] {result['reason']}")
+                        else:
+                            print(f"  [ERROR] Failed to ingest")
+                    
+                    print(f"\nTotal records ingested: {total_ingested}")
+                    return 0
+                
+                if args.process:
+                    print("Processing staging records to integration layer...")
+                    
+                    total_processed = 0
+                    total_errors = 0
+                    total_duplicates = 0
+                    
+                    while True:
+                        result = db.process_staging_to_integration(batch_size=args.batch_size)
+                        
+                        if result['status'] == 'no_data':
+                            break
+                        
+                        print(f"Batch: +{result['processed']} processed, {result['errors']} errors, {result['duplicates']} duplicates")
+                        
+                        total_processed += result['processed']
+                        total_errors += result['errors']
+                        total_duplicates += result['duplicates']
+                        
+                        if result['processed'] == 0:
+                            break
+                    
+                    print(f"\nProcessing complete:")
+                    print(f"  Processed: {total_processed}")
+                    print(f"  Errors: {total_errors}")
+                    print(f"  Duplicates: {total_duplicates}")
+                    return 0
+                
+                if args.full and args.input:
+                    files_to_process = self._find_files(args.input)
+                    
+                    if not files_to_process:
+                        print("No CSV files found to process")
+                        return 1
+                    
+                    for file_path in files_to_process:
+                        print(f"\nRunning full pipeline for {file_path}...")
+                        result = db.run_full_pipeline(str(file_path))
+                        
+                        if result['status'] == 'success':
+                            print(f"  [OK] Processed {result['total_processed']} transactions")
+                            if result['total_errors'] > 0:
+                                print(f"  [WARN] {result['total_errors']} errors occurred")
+                            if result['total_duplicates'] > 0:
+                                print(f"  [INFO] {result['total_duplicates']} duplicates skipped")
+                        else:
+                            print(f"  [ERROR] Pipeline failed")
+                    
+                    return 0
+                
+                print("No pipeline action specified. Use --ingest, --process, --full, or --status")
+                return 1
+                
+        except Exception as e:
+            self.logger.error(f"Pipeline operation failed: {e}")
+            return 1
 
 
 def main():
