@@ -200,13 +200,134 @@ special_rules:
         values: [5]
       suggested_category: 'bankkosten'
 
+# Review triggers for intelligent flagging system
+review_triggers:
+  foreign_transactions:
+    priority: 1
+    conditions:
+      - field: 'description'
+        operator: 'contains_any'
+        values: ['FRFRANKRIJK', 'DEDUITSLAND', 'BEBELGIE', 'BRBRASIL', 'USUSА']
+    flags: ['foreign_transaction', 'verify_vat_rate']
+    reason: 'Foreign transaction detected - verify VAT rate and deductibility'
+
+  mixed_vat_vendors:
+    priority: 2
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: ['Amazon', 'bol.com', 'Mediamarkt', 'Coolblue']
+    flags: ['mixed_vat_products', 'check_invoice']
+    reason: 'Vendor may sell products with different VAT rates - check invoice breakdown'
+
+  large_amounts:
+    priority: 1
+    conditions:
+      - field: 'amount'
+        operator: 'absolute_greater_than'
+        values: [5000]
+    flags: ['large_amount', 'requires_documentation']
+    reason: 'Large amount transaction requires additional documentation and review'
+
+  low_confidence_categorization:
+    priority: 3
+    conditions:
+      - field: 'confidence'
+        operator: 'less_than'
+        values: [0.7]
+    flags: ['low_confidence', 'verify_category']
+    reason: 'Low confidence in automatic categorization - manual verification needed'
+
+  first_time_vendor:
+    priority: 2
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'is_new_vendor'  # Special operator handled in code
+        values: []
+    flags: ['new_vendor', 'establish_pattern']
+    reason: 'First transaction with this vendor - establish categorization pattern'
+
+  zero_vat_business_expense:
+    priority: 2
+    conditions:
+      - field: 'vat_rate'
+        operator: 'equals_numeric'
+        values: [0.0]
+      - field: 'category'
+        operator: 'contains_any'
+        values: ['kantoorkosten', 'autokosten', 'telefoonkosten']
+    flags: ['zero_vat_business', 'verify_deductibility']
+    reason: 'Business expense with 0% VAT - verify deductibility rules'
+
+  potential_private_expense:
+    priority: 3
+    conditions:
+      - field: 'description'
+        operator: 'contains_any'
+        values: ['restaurant', 'lunch', 'dinner', 'hotel', 'booking.com', 'airbnb']
+      - field: 'amount'
+        operator: 'absolute_less_than'
+        values: [200]
+    flags: ['potential_private', 'business_purpose_check']
+    reason: 'Potential private expense - verify business purpose'
+
+  government_payment_review:
+    priority: 2
+    conditions:
+      - field: 'counterparty_name'
+        operator: 'contains_any'
+        values: ['Belastingdienst', 'Gemeente', 'RDW', 'UWV']
+    flags: ['government_payment', 'verify_deductibility']
+    reason: 'Government payment - verify proper categorization and deductibility'
+
+  subscription_service_review:
+    priority: 4
+    conditions:
+      - field: 'description'
+        operator: 'contains_any'
+        values: ['subscription', 'maandelijks', 'monthly', 'abonnement']
+      - field: 'amount'
+        operator: 'absolute_less_than'
+        values: [100]
+    flags: ['subscription', 'business_use_verification']
+    reason: 'Subscription service - verify business use percentage'
+
+# VAT complexity rules for advanced tax scenarios
+vat_complexity_rules:
+  # EU distance selling thresholds
+  eu_distance_selling:
+    trigger_countries: ['DE', 'FR', 'BE', 'IT', 'ES']
+    annual_threshold: 10000
+    action: 'review_vat_registration_requirement'
+
+  # Mixed rate products (books, food, etc.)
+  mixed_rate_categories:
+    books_media:
+      standard_rate: 0.21
+      reduced_rate: 0.09
+      keywords: ['book', 'boek', 'magazine', 'newspaper']
+
+    food_delivery:
+      restaurant_rate: 0.21
+      grocery_rate: 0.09
+      keywords: ['deliveroo', 'ubereats', 'thuisbezorgd']
+
+# Confidence scoring weights for categorization
+confidence_weights:
+  exact_counterparty_match: 1.0
+  partial_counterparty_match: 0.8
+  description_keyword_match: 0.7
+  amount_pattern_match: 0.6
+  date_pattern_match: 0.5
+  fallback_category: 0.1
+
 # Custom field mappings for different contexts
 field_mappings:
   tax_reporting:
     income: ['inkomsten']
-    deductible_costs: 
+    deductible_costs:
       - 'autokosten'
-      - 'kantoorkosten' 
+      - 'kantoorkosten'
       - 'telefoonkosten'
       - 'overige_diensten'
     non_deductible:

@@ -16,20 +16,20 @@ paths:
     working_directory: 'C:\Users\howie\1.Documenten\MINT HC\database'
     data_directory: 'C:\Users\howie\1.Documenten\MINT HC\database\ingestion'
     database_directory: 'C:\Users\howie\1.Documenten\MINT HC\database'
-    database_filename: 'minthc.db'
+    database_filename: 'minthc_ledger.db'
   
   linux:
     working_directory: '/home/{user}/workspace/finance-ledger'
     data_directory: '/home/{user}/Documents/MINT HC/2023/transactiedata'
     database_directory: '/home/{user}/workspace/finance-ledger'
-    database_filename: 'minthc.db'
+    database_filename: 'minthc_ledger.db'
   
   # Fallback/portable paths relative to project root
   portable:
     working_directory: './workspace'
     data_directory: './data'
     database_directory: './database'
-    database_filename: 'minthc.db'
+    database_filename: 'minthc_ledger.db'
 
 # Database settings
 database:
