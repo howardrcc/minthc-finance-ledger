@@ -2,7 +2,7 @@
 #python -m venv venv
 #. venv/bin/activate 
 source venv/bin/activate
-pip install duckdb==1.0.0
+pip install duckdb 
 pip install pandas numpy
 pip install ipykernel
 pip install jupyterlab
