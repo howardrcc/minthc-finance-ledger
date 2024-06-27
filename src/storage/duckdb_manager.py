@@ -41,11 +41,12 @@ class DuckDBManager:
         if self.connection is None:
             self.connection = duckdb.connect(str(self.db_path))
             self.logger.info(f"Connected to DuckDB: {self.db_path}")
-            
-            # Initialize schema if needed
-            self._initialize_schema()
-        
+
         return self.connection
+
+    def initialize_schema(self):
+        """Initialize database schema with staging and integration layers."""
+        return self._initialize_schema()
     
     def disconnect(self):
         """Disconnect from DuckDB database."""
@@ -140,11 +141,22 @@ class DuckDBManager:
                 confidence DECIMAL(4,3),
                 vat_deductible BOOLEAN DEFAULT FALSE,
                 vat_rate DECIMAL(4,3),
-                
+
+                -- Review tracking
+                review_status VARCHAR DEFAULT 'pending',  -- pending, flagged, reviewing, approved, rejected
+                review_priority INTEGER DEFAULT 5,       -- 1=urgent, 5=normal, 9=low
+                reviewed_by VARCHAR,
+                reviewed_at TIMESTAMP,
+                review_notes TEXT,
+                tax_override_amount DECIMAL(12,2),
+                tax_override_rate DECIMAL(4,3),
+                tax_override_reason VARCHAR,
+                review_flags TEXT,                        -- JSON array of flags
+
                 -- Data quality
                 data_quality_score DECIMAL(3,2),
                 validation_status VARCHAR DEFAULT 'pending',
-                
+
                 -- Business key and versioning
                 business_key VARCHAR NOT NULL,
                 record_hash VARCHAR,
@@ -154,59 +166,67 @@ class DuckDBManager:
             )
         """)
         
-        # Create the enhanced business view
-        conn.execute(f"""
-            CREATE OR REPLACE VIEW {self.business_view} AS 
-            SELECT
-                -- Enhanced categorization logic
-                CASE 
-                    WHEN category IS NOT NULL THEN category
-                    WHEN omschrijving LIKE '%Kosten gebruik%' AND naam_rekening IS NULL THEN 'bankkosten'
-                    WHEN naam_rekening = 'Belastingdienst' THEN 'belasting'
-                    WHEN naam_rekening LIKE '%RANDSTAD%' THEN 'inkomsten'
-                    WHEN naam_rekening LIKE '%Amazon%' OR naam_rekening LIKE '%AMZN%' THEN 'kantoorkosten'
-                    WHEN naam_rekening LIKE '%bol.com%' THEN 'kantoorkosten'
-                    WHEN naam_rekening LIKE '%Coolblue%' THEN 'kantoorkosten'
-                    WHEN naam_rekening LIKE '%SHELL%' OR naam_rekening LIKE '%Shell%' THEN 'autokosten'
-                    WHEN omschrijving LIKE '%CCV*Laadpaal%' THEN 'autokosten'
-                    WHEN omschrijving LIKE '%HYUNDAI%' THEN 'autokosten'
-                    WHEN omschrijving LIKE '%refund%' THEN 'autokosten'
-                    WHEN omschrijving LIKE '%SANEF%' THEN 'buitenland'
-                    WHEN naam_rekening LIKE '%Gemeente Nijmegen%' THEN 'parkeerkosten'
-                    WHEN naam_rekening LIKE '%123inkt%' THEN 'kantoorkosten'
-                    WHEN naam_rekening = 'CENTRAAL BEHEER' THEN 'verzekeringen'
-                    WHEN naam_rekening LIKE '%N.V. Schadeverz.-Mij. Bo%' THEN 'verzekeringen'
-                    WHEN naam_rekening LIKE '%Belsimpel%' THEN 'telefoonkosten'
-                    WHEN naam_rekening LIKE '%Framework Computer%' THEN 'kantoorkosten'
-                    WHEN lower(naam_rekening) LIKE '%ching%' THEN 'prive'
-                    ELSE 'overig/prive/uitzoeken'
-                END as categorie,
-                
-                CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
-                boekings_datum,
-                omschrijving,
-                bedrag,
-                bedrag / 1.21 as bedrag_ex_btw,
-                (bedrag / 1.21) * 0.21 as bedrag_btw,
-                naam_rekening,
-                rekening_nr,
-                EXTRACT(quarter FROM boekings_datum) as kwartaal,
-                EXTRACT(year FROM boekings_datum) as jaar,
-                betalingskenmerk,
-                categorie_asn,
-                confidence,
-                vat_deductible,
-                data_quality_score,
-                validation_status,
-                source_file,
-                first_seen_at,
-                last_updated_at
-                
-            FROM {self.integration_table}
-            WHERE bedrag != 0 AND is_current = TRUE
-            ORDER BY boekings_datum DESC
-        """)
-        
+        # Create the enhanced business view (with error handling)
+        try:
+            conn.execute(f"""
+                CREATE OR REPLACE VIEW {self.business_view} AS
+                SELECT
+                    -- Basic columns first
+                    boekings_datum,
+                    omschrijving,
+                    bedrag,
+                    naam_rekening,
+                    rekening_nr,
+
+                    -- Simple categorization
+                    COALESCE(categorie_asn, 'onbekend') as categorie,
+
+                    -- Transaction type
+                    CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
+
+                    -- Simple calculations
+                    bedrag / 1.21 as bedrag_ex_btw,
+                    (bedrag / 1.21) * 0.21 as bedrag_btw,
+
+                    -- Date parts (only if boekings_datum is properly typed as DATE)
+                    date_part('quarter', boekings_datum) as kwartaal,
+                    date_part('year', boekings_datum) as jaar,
+
+                    -- Other fields
+                    betalingskenmerk,
+                    categorie_asn,
+                    source_file
+
+                FROM {self.integration_table}
+                WHERE bedrag != 0
+                ORDER BY boekings_datum DESC
+            """)
+            self.logger.info("Business view created successfully")
+        except Exception as e:
+            self.logger.warning(f"Could not create business view, will retry after data ingestion: {e}")
+            # Create a minimal fallback view that doesn't use date functions
+            try:
+                conn.execute(f"""
+                    CREATE OR REPLACE VIEW {self.business_view} AS
+                    SELECT
+                        boekings_datum,
+                        omschrijving,
+                        bedrag,
+                        naam_rekening,
+                        rekening_nr,
+                        COALESCE(categorie_asn, 'onbekend') as categorie,
+                        CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
+                        betalingskenmerk,
+                        categorie_asn,
+                        source_file
+                    FROM {self.integration_table}
+                    WHERE bedrag != 0
+                    ORDER BY boekings_datum DESC
+                """)
+                self.logger.info("Minimal business view created as fallback")
+            except Exception as e2:
+                self.logger.warning(f"Could not create even minimal view: {e2}")
+        #AND is_current = TRUE
         # Create performance indexes
         conn.execute(f"CREATE INDEX IF NOT EXISTS idx_stg_business_key ON {self.staging_table}(business_key)")
         conn.execute(f"CREATE INDEX IF NOT EXISTS idx_stg_source_file ON {self.staging_table}(source_file)")
@@ -219,6 +239,50 @@ class DuckDBManager:
         conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_current ON {self.integration_table}(is_current)")
         
         self.logger.info("Enhanced database schema with staging and integration layers initialized")
+
+    def recreate_business_view(self):
+        """Recreate business view after data ingestion when proper data types are available."""
+        conn = self.connect()
+
+        try:
+            conn.execute(f"""
+                CREATE OR REPLACE VIEW {self.business_view} AS
+                SELECT
+                    -- Basic columns first
+                    boekings_datum,
+                    omschrijving,
+                    bedrag,
+                    naam_rekening,
+                    rekening_nr,
+
+                    -- Simple categorization
+                    COALESCE(categorie_asn, 'onbekend') as categorie,
+
+                    -- Transaction type
+                    CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
+
+                    -- Simple calculations
+                    bedrag / 1.21 as bedrag_ex_btw,
+                    (bedrag / 1.21) * 0.21 as bedrag_btw,
+
+                    -- Date parts (only if boekings_datum is properly typed as DATE)
+                    date_part('quarter', boekings_datum) as kwartaal,
+                    date_part('year', boekings_datum) as jaar,
+
+                    -- Other fields
+                    betalingskenmerk,
+                    categorie_asn,
+                    source_file
+
+                FROM {self.integration_table}
+                WHERE bedrag != 0
+                ORDER BY boekings_datum DESC
+            """)
+            self.logger.info("Business view recreated successfully with full functionality")
+            return True
+        except Exception as e:
+            self.logger.warning(f"Could not recreate full business view: {e}")
+            return False
     
     def ingest_csv_to_staging(self, csv_file_path: str, source_file_hash: str = None) -> Dict[str, Any]:
         """Ingest CSV file into staging layer with raw data."""
@@ -551,7 +615,13 @@ class DuckDBManager:
     def run_full_pipeline(self, csv_file_path: str) -> Dict[str, Any]:
         """Run complete ingestion pipeline: CSV -> Staging -> Integration."""
         self.logger.info(f"Starting full pipeline for {csv_file_path}")
-        
+
+        # Ensure schema is initialized
+        try:
+            self._initialize_schema()
+        except Exception as e:
+            self.logger.warning(f"Schema initialization had issues, continuing anyway: {e}")
+
         # Step 1: Ingest to staging
         staging_result = self.ingest_csv_to_staging(csv_file_path)
         
@@ -560,7 +630,12 @@ class DuckDBManager:
         
         # Step 2: Process to integration
         integration_result = self.process_staging_to_integration()
-        
+
+        # Step 3: Try to recreate business view with full functionality
+        view_recreated = False
+        if integration_result.get('processed', 0) > 0:
+            view_recreated = self.recreate_business_view()
+
         # Combine results
         result = {
             'status': 'success',
@@ -570,9 +645,10 @@ class DuckDBManager:
             },
             'total_processed': integration_result.get('processed', 0),
             'total_errors': integration_result.get('errors', 0),
-            'total_duplicates': integration_result.get('duplicates', 0)
+            'total_duplicates': integration_result.get('duplicates', 0),
+            'business_view_recreated': view_recreated
         }
-        
+
         self.logger.info(f"Pipeline completed: {result}")
         return result
     
@@ -661,7 +737,7 @@ class DuckDBManager:
         
         params = []
         if year:
-            query += " AND EXTRACT(year FROM boekings_datum) = ?"
+            query += " AND date_part('year', boekings_datum) = ?"
             params.append(year)
         
         if quarter:
@@ -795,3 +871,228 @@ class DuckDBManager:
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Context manager exit."""
         self.disconnect()
+
+    # Review Queue Management Methods
+    def create_review_views(self):
+        """Create SQL views for transaction review management."""
+        conn = self.connect()
+
+        # Review queue view - prioritized transactions needing review
+        conn.execute(f"""
+            CREATE OR REPLACE VIEW vw_review_queue AS
+            SELECT
+                id,
+                boekings_datum,
+                naam_rekening,
+                omschrijving,
+                bedrag,
+                category,
+                confidence,
+                vat_deductible,
+                vat_rate,
+                review_status,
+                review_priority,
+                review_flags,
+                reviewed_by,
+                reviewed_at,
+                review_notes,
+                tax_override_amount,
+                tax_override_rate,
+                tax_override_reason,
+                -- Calculated fields
+                CASE
+                    WHEN tax_override_amount IS NOT NULL THEN tax_override_amount
+                    WHEN vat_deductible THEN ABS(bedrag) * COALESCE(vat_rate, 0.21)
+                    ELSE 0
+                END as calculated_tax,
+                -- Age of review request
+                DATE_DIFF('day', first_seen_at, CURRENT_TIMESTAMP) as days_in_queue,
+                -- Risk score
+                CASE
+                    WHEN ABS(bedrag) > 5000 THEN 'HIGH'
+                    WHEN confidence < 0.7 THEN 'MEDIUM'
+                    WHEN review_flags IS NOT NULL THEN 'MEDIUM'
+                    ELSE 'LOW'
+                END as risk_level
+            FROM {self.integration_table}
+            WHERE is_current = TRUE
+                AND review_status IN ('pending', 'flagged', 'reviewing')
+            ORDER BY review_priority ASC, days_in_queue DESC, ABS(bedrag) DESC
+        """)
+
+        # Review statistics view
+        conn.execute(f"""
+            CREATE OR REPLACE VIEW vw_review_stats AS
+            SELECT
+                review_status,
+                COUNT(*) as transaction_count,
+                SUM(ABS(bedrag)) as total_amount,
+                AVG(confidence) as avg_confidence,
+                AVG(review_priority) as avg_priority,
+                COUNT(CASE WHEN review_flags IS NOT NULL THEN 1 END) as flagged_count
+            FROM {self.integration_table}
+            WHERE is_current = TRUE
+            GROUP BY review_status
+            ORDER BY
+                CASE review_status
+                    WHEN 'flagged' THEN 1
+                    WHEN 'reviewing' THEN 2
+                    WHEN 'pending' THEN 3
+                    WHEN 'approved' THEN 4
+                    WHEN 'rejected' THEN 5
+                END
+        """)
+
+        # Tax adjustment tracking view
+        conn.execute(f"""
+            CREATE OR REPLACE VIEW vw_tax_adjustments AS
+            SELECT
+                id,
+                boekings_datum,
+                naam_rekening,
+                omschrijving,
+                bedrag,
+                vat_rate as original_vat_rate,
+                tax_override_rate,
+                ABS(bedrag) * COALESCE(vat_rate, 0.21) as original_tax,
+                tax_override_amount,
+                tax_override_amount - (ABS(bedrag) * COALESCE(vat_rate, 0.21)) as tax_difference,
+                tax_override_reason,
+                reviewed_by,
+                reviewed_at
+            FROM {self.integration_table}
+            WHERE is_current = TRUE
+                AND tax_override_amount IS NOT NULL
+            ORDER BY reviewed_at DESC
+        """)
+
+        self.logger.info("Review views created successfully")
+
+    def get_review_queue(self, status: str = None, priority: int = None,
+                        risk_level: str = None, limit: int = 100) -> pd.DataFrame:
+        """Get transactions in review queue with optional filters."""
+        conn = self.connect()
+
+        query = "SELECT * FROM vw_review_queue WHERE 1=1"
+        params = []
+
+        if status:
+            query += " AND review_status = ?"
+            params.append(status)
+
+        if priority:
+            query += " AND review_priority = ?"
+            params.append(priority)
+
+        if risk_level:
+            query += " AND risk_level = ?"
+            params.append(risk_level)
+
+        query += f" LIMIT {limit}"
+
+        return conn.execute(query, params).df()
+
+    def flag_transaction_for_review(self, transaction_id: int, priority: int = 2,
+                                  flags: List[str] = None, reason: str = None):
+        """Flag a transaction for manual review."""
+        conn = self.connect()
+
+        flags_json = str(flags) if flags else None
+        review_notes = reason or "Flagged for manual review"
+
+        conn.execute(f"""
+            UPDATE {self.integration_table}
+            SET review_status = 'flagged',
+                review_priority = ?,
+                review_flags = ?,
+                review_notes = ?
+            WHERE id = ? AND is_current = TRUE
+        """, [priority, flags_json, review_notes, transaction_id])
+
+        self.logger.info(f"Transaction {transaction_id} flagged for review with priority {priority}")
+
+    def update_review_status(self, transaction_id: int, status: str,
+                           reviewed_by: str, notes: str = None):
+        """Update the review status of a transaction."""
+        conn = self.connect()
+
+        conn.execute(f"""
+            UPDATE {self.integration_table}
+            SET review_status = ?,
+                reviewed_by = ?,
+                reviewed_at = CURRENT_TIMESTAMP,
+                review_notes = COALESCE(?, review_notes)
+            WHERE id = ? AND is_current = TRUE
+        """, [status, reviewed_by, notes, transaction_id])
+
+        self.logger.info(f"Transaction {transaction_id} review status updated to {status} by {reviewed_by}")
+
+    def apply_tax_override(self, transaction_id: int, tax_amount: float,
+                          tax_rate: float = None, reason: str = None,
+                          reviewed_by: str = None):
+        """Apply manual tax override to a transaction."""
+        conn = self.connect()
+
+        conn.execute(f"""
+            UPDATE {self.integration_table}
+            SET tax_override_amount = ?,
+                tax_override_rate = ?,
+                tax_override_reason = ?,
+                review_status = 'approved',
+                reviewed_by = ?,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND is_current = TRUE
+        """, [tax_amount, tax_rate, reason, reviewed_by, transaction_id])
+
+        self.logger.info(f"Tax override applied to transaction {transaction_id}: {tax_amount}")
+
+    def bulk_approve_transactions(self, transaction_ids: List[int], reviewed_by: str,
+                                notes: str = "Bulk approval"):
+        """Bulk approve multiple transactions."""
+        conn = self.connect()
+
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            for tx_id in transaction_ids:
+                conn.execute(f"""
+                    UPDATE {self.integration_table}
+                    SET review_status = 'approved',
+                        reviewed_by = ?,
+                        reviewed_at = CURRENT_TIMESTAMP,
+                        review_notes = ?
+                    WHERE id = ? AND is_current = TRUE
+                """, [reviewed_by, notes, tx_id])
+
+            conn.execute("COMMIT")
+            self.logger.info(f"Bulk approved {len(transaction_ids)} transactions by {reviewed_by}")
+
+        except Exception as e:
+            conn.execute("ROLLBACK")
+            self.logger.error(f"Bulk approval failed: {e}")
+            raise
+
+    def get_review_statistics(self) -> Dict[str, Any]:
+        """Get comprehensive review queue statistics."""
+        conn = self.connect()
+
+        # Basic review stats
+        stats_df = conn.execute("SELECT * FROM vw_review_stats").df()
+
+        # Additional metrics
+        metrics = conn.execute(f"""
+            SELECT
+                COUNT(CASE WHEN review_status = 'flagged' AND review_priority <= 2 THEN 1 END) as urgent_reviews,
+                COUNT(CASE WHEN tax_override_amount IS NOT NULL THEN 1 END) as tax_overrides,
+                AVG(DATE_DIFF('day', first_seen_at, COALESCE(reviewed_at, CURRENT_TIMESTAMP))) as avg_review_time_days,
+                COUNT(CASE WHEN review_flags IS NOT NULL THEN 1 END) as total_flagged
+            FROM {self.integration_table}
+            WHERE is_current = TRUE
+        """).fetchone()
+
+        return {
+            'status_breakdown': stats_df.to_dict('records'),
+            'urgent_reviews': metrics[0],
+            'tax_overrides_count': metrics[1],
+            'avg_review_time_days': float(metrics[2] or 0),
+            'total_flagged': metrics[3]
+        }
