@@ -1,0 +1,6 @@
+Flask==2.3.3
+flask-paginate==2022.1.8
+duckdb==0.9.1
+pandas==2.1.1
+pyyaml==6.0.1
+Werkzeug==2.3.7
