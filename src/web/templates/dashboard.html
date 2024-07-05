@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Finance Ledger{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Review Dashboard</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="location.reload()">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Review Statistics Cards -->
+<div class="row mb-4">
+    {% if stats.status_breakdown %}
+        {% for status_info in stats.status_breakdown %}
+        <div class="col-md-3 mb-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h6 class="card-title text-muted">{{ status_info.review_status|title }}</h6>
+                            <h3 class="mb-0">{{ status_info.transaction_count }}</h3>
+                            <small class="text-muted">€{{ "%.2f"|format(status_info.total_amount|abs) }}</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-tasks fa-2x review-status-{{ status_info.review_status }}"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <small class="text-muted">
+                            Avg Confidence: {{ "%.1f"|format(status_info.avg_confidence * 100) }}%
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% endif %}
+</div>
+
+<!-- Key Metrics -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card border-danger">
+            <div class="card-body text-center">
+                <i class="fas fa-exclamation-triangle fa-2x text-danger mb-2"></i>
+                <h4 class="card-title">{{ stats.urgent_reviews }}</h4>
+                <p class="card-text">Urgent Reviews</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-warning">
+            <div class="card-body text-center">
+                <i class="fas fa-edit fa-2x text-warning mb-2"></i>
+                <h4 class="card-title">{{ stats.tax_overrides_count }}</h4>
+                <p class="card-text">Tax Overrides</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-info">
+            <div class="card-body text-center">
+                <i class="fas fa-clock fa-2x text-info mb-2"></i>
+                <h4 class="card-title">{{ "%.1f"|format(stats.avg_review_time_days) }}</h4>
+                <p class="card-text">Avg Review Days</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-secondary">
+            <div class="card-body text-center">
+                <i class="fas fa-flag fa-2x text-secondary mb-2"></i>
+                <h4 class="card-title">{{ stats.total_flagged }}</h4>
+                <p class="card-text">Total Flagged</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Urgent Reviews -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-exclamation-triangle text-danger"></i>
+                    Urgent Reviews
+                </h5>
+                <a href="{{ url_for('review_queue', priority=1) }}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+            <div class="card-body">
+                {% if urgent_reviews %}
+                    {% for transaction in urgent_reviews %}
+                    <div class="border-bottom py-2 risk-{{ transaction.risk_level|lower }}">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>{{ transaction.naam_rekening or 'Unknown' }}</strong>
+                                <br>
+                                <small class="text-muted">{{ transaction.omschrijving[:50] }}...</small>
+                            </div>
+                            <div class="text-end">
+                                <strong>€{{ "%.2f"|format(transaction.bedrag) }}</strong>
+                                <br>
+                                <small class="badge bg-danger">Priority {{ transaction.review_priority }}</small>
+                            </div>
+                        </div>
+                        <div class="mt-1">
+                            <a href="{{ url_for('transaction_detail', transaction_id=transaction.id) }}"
+                               class="btn btn-sm btn-outline-primary">Review</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted">No urgent reviews pending.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Recently Flagged -->
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-flag text-warning"></i>
+                    Recently Flagged
+                </h5>
+                <a href="{{ url_for('review_queue', status='flagged') }}" class="btn btn-sm btn-outline-warning">
+                    View All
+                </a>
+            </div>
+            <div class="card-body">
+                {% if flagged_reviews %}
+                    {% for transaction in flagged_reviews %}
+                    <div class="border-bottom py-2">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <strong>{{ transaction.naam_rekening or 'Unknown' }}</strong>
+                                <br>
+                                <small class="text-muted">{{ transaction.omschrijving[:50] }}...</small>
+                            </div>
+                            <div class="text-end">
+                                <strong>€{{ "%.2f"|format(transaction.bedrag) }}</strong>
+                                <br>
+                                <small class="badge bg-warning">{{ transaction.days_in_queue }} days</small>
+                            </div>
+                        </div>
+                        <div class="mt-1">
+                            {% if transaction.review_flags %}
+                                {% for flag in transaction.review_flags.strip('[]').replace("'", "").split(', ') %}
+                                    <span class="badge bg-secondary me-1">{{ flag }}</span>
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-muted">No recently flagged transactions.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-bolt"></i>
+                    Quick Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <a href="{{ url_for('review_queue', status='pending') }}" class="btn btn-primary w-100 mb-2">
+                            <i class="fas fa-clock"></i>
+                            Review Pending
+                        </a>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('review_queue', status='flagged') }}" class="btn btn-warning w-100 mb-2">
+                            <i class="fas fa-flag"></i>
+                            Review Flagged
+                        </a>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('tax_adjustments') }}" class="btn btn-info w-100 mb-2">
+                            <i class="fas fa-receipt"></i>
+                            Tax Adjustments
+                        </a>
+                    </div>
+                    <div class="col-md-3">
+                        <a href="{{ url_for('analytics') }}" class="btn btn-success w-100 mb-2">
+                            <i class="fas fa-chart-bar"></i>
+                            View Analytics
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // Auto-refresh dashboard every 5 minutes
+    setTimeout(function() {
+        location.reload();
+    }, 300000);
+});
+</script>
+{% endblock %}
