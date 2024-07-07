@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Transaction Detail - Finance Ledger{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Transaction Detail</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <a href="{{ url_for('review_queue') }}" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-arrow-left"></i> Back to Queue
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Main Transaction Details -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-receipt"></i>
+                    Transaction Information
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th>Date:</th>
+                                <td>{{ transaction.boekings_datum }}</td>
+                            </tr>
+                            <tr>
+                                <th>Amount:</th>
+                                <td>
+                                    <strong class="fs-5">€{{ "%.2f"|format(transaction.bedrag) }}</strong>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Counterparty:</th>
+                                <td>{{ transaction.naam_rekening or 'Unknown' }}</td>
+                            </tr>
+                            <tr>
+                                <th>Account:</th>
+                                <td>{{ transaction.rekening_nr or 'N/A' }}</td>
+                            </tr>
+                            <tr>
+                                <th>Reference:</th>
+                                <td>{{ transaction.betalingskenmerk or 'N/A' }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table table-borderless">
+                            <tr>
+                                <th>Category:</th>
+                                <td>
+                                    <span class="badge bg-info fs-6">{{ transaction.category }}</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>Confidence:</th>
+                                <td>
+                                    <div class="progress" style="height: 25px;">
+                                        <div class="progress-bar
+                                            {% if transaction.confidence < 0.5 %}bg-danger
+                                            {% elif transaction.confidence < 0.8 %}bg-warning
+                                            {% else %}bg-success{% endif %}"
+                                             style="width: {{ (transaction.confidence * 100)|int }}%">
+                                            {{ "%.0f"|format(transaction.confidence * 100) }}%
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>VAT Deductible:</th>
+                                <td>
+                                    <span class="badge {{ 'bg-success' if transaction.vat_deductible else 'bg-secondary' }}">
+                                        {{ 'Yes' if transaction.vat_deductible else 'No' }}
+                                    </span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>VAT Rate:</th>
+                                <td>{{ "%.1f"|format(transaction.vat_rate * 100) }}%</td>
+                            </tr>
+                            <tr>
+                                <th>Calculated Tax:</th>
+                                <td>
+                                    {% if transaction.tax_override_amount %}
+                                        <span class="text-decoration-line-through text-muted">
+                                            €{{ "%.2f"|format((transaction.bedrag|abs) * transaction.vat_rate) }}
+                                        </span>
+                                        <strong class="text-warning ms-2">
+                                            €{{ "%.2f"|format(transaction.tax_override_amount) }}
+                                        </strong>
+                                        <small class="text-muted">(overridden)</small>
+                                    {% else %}
+                                        <strong>€{{ "%.2f"|format((transaction.bedrag|abs) * transaction.vat_rate) }}</strong>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6>Description:</h6>
+                        <p class="bg-light p-3 rounded">{{ transaction.omschrijving }}</p>
+                    </div>
+                </div>
+
+                {% if transaction.review_flags %}
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6>Review Flags:</h6>
+                        {% for flag in transaction.review_flags.strip('[]').replace("'", "").split(', ') %}
+                            <span class="badge bg-warning me-2">{{ flag }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if transaction.review_notes %}
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6>Review Notes:</h6>
+                        <p class="bg-light p-3 rounded">{{ transaction.review_notes }}</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Tax Override Form -->
+        <div class="card mt-4">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-edit"></i>
+                    Tax Override
+                </h5>
+            </div>
+            <div class="card-body">
+                <form id="tax-override-form">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label for="tax-amount" class="form-label">Tax Amount (€)</label>
+                            <input type="number" class="form-control" id="tax-amount" step="0.01"
+                                   value="{{ transaction.tax_override_amount or ((transaction.bedrag|abs) * transaction.vat_rate) }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="tax-rate" class="form-label">Tax Rate (%)</label>
+                            <input type="number" class="form-control" id="tax-rate" step="0.01"
+                                   value="{{ (transaction.tax_override_rate or transaction.vat_rate) * 100 }}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">&nbsp;</label>
+                            <button type="submit" class="btn btn-warning d-block">
+                                <i class="fas fa-save"></i> Apply Override
+                            </button>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <label for="tax-reason" class="form-label">Reason for Override</label>
+                            <textarea class="form-control" id="tax-reason" rows="2"
+                                      placeholder="Explain why the tax amount needs to be adjusted...">{{ transaction.tax_override_reason or '' }}</textarea>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actions and Similar Transactions -->
+    <div class="col-md-4">
+        <!-- Review Actions -->
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-tasks"></i>
+                    Review Actions
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <button type="button" class="btn btn-success"
+                            onclick="updateStatus('approved')">
+                        <i class="fas fa-check"></i> Approve Transaction
+                    </button>
+                    <button type="button" class="btn btn-warning"
+                            onclick="updateStatus('reviewing')">
+                        <i class="fas fa-eye"></i> Mark as Reviewing
+                    </button>
+                    <button type="button" class="btn btn-danger"
+                            onclick="updateStatus('rejected')">
+                        <i class="fas fa-times"></i> Reject Transaction
+                    </button>
+                    <button type="button" class="btn btn-info"
+                            onclick="updateStatus('flagged')">
+                        <i class="fas fa-flag"></i> Flag for Review
+                    </button>
+                </div>
+
+                <hr>
+
+                <div class="mb-3">
+                    <label for="review-notes" class="form-label">Review Notes</label>
+                    <textarea class="form-control" id="review-notes" rows="3"
+                              placeholder="Add notes about this review..."></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- Current Status -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-info-circle"></i>
+                    Current Status
+                </h5>
+            </div>
+            <div class="card-body">
+                <table class="table table-sm table-borderless">
+                    <tr>
+                        <th>Status:</th>
+                        <td>
+                            <span class="badge bg-{{ 'success' if transaction.review_status == 'approved' else 'warning' if transaction.review_status == 'flagged' else 'secondary' }}">
+                                {{ transaction.review_status|title }}
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <th>Priority:</th>
+                        <td>
+                            <span class="badge {{ 'bg-danger' if transaction.review_priority <= 2 else 'bg-warning' if transaction.review_priority <= 3 else 'bg-success' }}">
+                                {{ transaction.review_priority }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% if transaction.reviewed_by %}
+                    <tr>
+                        <th>Reviewed By:</th>
+                        <td>{{ transaction.reviewed_by }}</td>
+                    </tr>
+                    {% endif %}
+                    {% if transaction.reviewed_at %}
+                    <tr>
+                        <th>Reviewed At:</th>
+                        <td>{{ transaction.reviewed_at }}</td>
+                    </tr>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+
+        <!-- Similar Transactions -->
+        {% if similar_transactions %}
+        <div class="card mt-3">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-list"></i>
+                    Similar Transactions
+                </h5>
+            </div>
+            <div class="card-body">
+                {% for similar in similar_transactions %}
+                <div class="border-bottom py-2">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <small class="text-muted">{{ similar.boekings_datum }}</small>
+                            <br>
+                            <strong>€{{ "%.2f"|format(similar.bedrag) }}</strong>
+                        </div>
+                        <div>
+                            <span class="badge bg-info">{{ similar.category }}</span>
+                        </div>
+                    </div>
+                    <small class="text-muted">{{ similar.omschrijving[:40] }}...</small>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // Tax override form submission
+    $('#tax-override-form').submit(function(e) {
+        e.preventDefault();
+
+        var taxAmount = parseFloat($('#tax-amount').val());
+        var taxRate = parseFloat($('#tax-rate').val()) / 100;
+        var reason = $('#tax-reason').val();
+
+        if (isNaN(taxAmount) || taxAmount < 0) {
+            alert('Please enter a valid tax amount');
+            return;
+        }
+
+        applyTaxOverride({{ transaction.id }}, taxAmount, taxRate, reason)
+            .then(function(response) {
+                if (response.success) {
+                    alert('Tax override applied successfully');
+                    location.reload();
+                } else {
+                    alert('Error: ' + response.error);
+                }
+            });
+    });
+});
+
+function updateStatus(status) {
+    var notes = $('#review-notes').val();
+
+    if (status === 'rejected' && !notes) {
+        notes = prompt('Please provide a reason for rejection:');
+        if (!notes) return;
+    }
+
+    updateReviewStatus({{ transaction.id }}, status, notes)
+        .then(function(response) {
+            if (response.success) {
+                alert('Status updated successfully');
+                location.reload();
+            } else {
+                alert('Error: ' + response.error);
+            }
+        });
+}
+</script>
+{% endblock %}
