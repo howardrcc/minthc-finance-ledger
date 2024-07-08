@@ -1,0 +1,301 @@
+{% extends "base.html" %}
+
+{% block title %}Review Queue - Finance Ledger{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Transaction Review Queue</h1>
+    <div class="btn-toolbar mb-2 mb-md-0">
+        <div class="btn-group me-2">
+            <button type="button" class="btn btn-sm btn-success" id="bulk-approve-btn" disabled>
+                <i class="fas fa-check"></i> Bulk Approve
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="location.reload()">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="GET" class="row g-3">
+            <div class="col-md-3">
+                <label for="status" class="form-label">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="pending" {{ 'selected' if current_status == 'pending' }}>Pending</option>
+                    <option value="flagged" {{ 'selected' if current_status == 'flagged' }}>Flagged</option>
+                    <option value="reviewing" {{ 'selected' if current_status == 'reviewing' }}>Reviewing</option>
+                    <option value="approved" {{ 'selected' if current_status == 'approved' }}>Approved</option>
+                    <option value="rejected" {{ 'selected' if current_status == 'rejected' }}>Rejected</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="priority" class="form-label">Priority</label>
+                <select class="form-select" id="priority" name="priority">
+                    <option value="">All Priorities</option>
+                    <option value="1" {{ 'selected' if current_priority == 1 }}>1 - Urgent</option>
+                    <option value="2" {{ 'selected' if current_priority == 2 }}>2 - High</option>
+                    <option value="3" {{ 'selected' if current_priority == 3 }}>3 - Normal</option>
+                    <option value="4" {{ 'selected' if current_priority == 4 }}>4 - Low</option>
+                    <option value="5" {{ 'selected' if current_priority == 5 }}>5 - Lowest</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label for="risk_level" class="form-label">Risk Level</label>
+                <select class="form-select" id="risk_level" name="risk_level">
+                    <option value="">All Risk Levels</option>
+                    <option value="HIGH" {{ 'selected' if current_risk_level == 'HIGH' }}>High</option>
+                    <option value="MEDIUM" {{ 'selected' if current_risk_level == 'MEDIUM' }}>Medium</option>
+                    <option value="LOW" {{ 'selected' if current_risk_level == 'LOW' }}>Low</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">&nbsp;</label>
+                <button type="submit" class="btn btn-primary d-block">
+                    <i class="fas fa-filter"></i> Apply Filters
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Transaction List -->
+<div class="card">
+    <div class="card-header">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Transactions</h5>
+            <div>
+                <input type="checkbox" id="select-all" class="form-check-input me-2">
+                <label for="select-all" class="form-check-label">Select All</label>
+            </div>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if transactions %}
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th width="30">
+                            <input type="checkbox" id="select-all-header" class="form-check-input">
+                        </th>
+                        <th>Date</th>
+                        <th>Counterparty</th>
+                        <th>Description</th>
+                        <th>Amount</th>
+                        <th>Category</th>
+                        <th>Confidence</th>
+                        <th>Priority</th>
+                        <th>Risk</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for transaction in transactions %}
+                    <tr class="risk-{{ transaction.risk_level|lower }}">
+                        <td>
+                            <input type="checkbox" class="form-check-input transaction-checkbox"
+                                   value="{{ transaction.id }}" data-transaction-id="{{ transaction.id }}">
+                        </td>
+                        <td>{{ transaction.boekings_datum }}</td>
+                        <td>{{ transaction.naam_rekening or 'Unknown' }}</td>
+                        <td>
+                            <div>{{ transaction.omschrijving[:60] }}{% if transaction.omschrijving|length > 60 %}...{% endif %}</div>
+                            {% if transaction.review_flags %}
+                            <div class="mt-1">
+                                {% for flag in transaction.review_flags.strip('[]').replace("'", "").split(', ') %}
+                                    <span class="badge bg-secondary me-1">{{ flag }}</span>
+                                {% endfor %}
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <strong>€{{ "%.2f"|format(transaction.bedrag) }}</strong>
+                            {% if transaction.calculated_tax > 0 %}
+                                <br><small class="text-muted">Tax: €{{ "%.2f"|format(transaction.calculated_tax) }}</small>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge bg-info">{{ transaction.category }}</span>
+                        </td>
+                        <td>
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar
+                                    {% if transaction.confidence < 0.5 %}bg-danger
+                                    {% elif transaction.confidence < 0.8 %}bg-warning
+                                    {% else %}bg-success{% endif %}"
+                                     style="width: {{ (transaction.confidence * 100)|int }}%">
+                                    {{ "%.0f"|format(transaction.confidence * 100) }}%
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge
+                                {% if transaction.review_priority <= 2 %}bg-danger
+                                {% elif transaction.review_priority <= 3 %}bg-warning
+                                {% else %}bg-success{% endif %}">
+                                {{ transaction.review_priority }}
+                            </span>
+                        </td>
+                        <td>
+                            <span class="badge
+                                {% if transaction.risk_level == 'HIGH' %}bg-danger
+                                {% elif transaction.risk_level == 'MEDIUM' %}bg-warning
+                                {% else %}bg-success{% endif %}">
+                                {{ transaction.risk_level }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="btn-group btn-group-sm">
+                                <a href="{{ url_for('transaction_detail', transaction_id=transaction.id) }}"
+                                   class="btn btn-outline-primary btn-sm">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                                <button type="button" class="btn btn-outline-success btn-sm"
+                                        onclick="quickApprove({{ transaction.id }})">
+                                    <i class="fas fa-check"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm"
+                                        onclick="quickReject({{ transaction.id }})">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+            <h5>No transactions found</h5>
+            <p class="text-muted">No transactions match the current filters.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Pagination -->
+{% if pagination %}
+<div class="d-flex justify-content-center mt-4">
+    {{ pagination.links }}
+</div>
+{% endif %}
+
+<!-- Bulk Action Modal -->
+<div class="modal fade" id="bulkActionModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Bulk Approve Transactions</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to approve <span id="selected-count">0</span> selected transactions?</p>
+                <div class="mb-3">
+                    <label for="bulk-notes" class="form-label">Notes (optional)</label>
+                    <textarea class="form-control" id="bulk-notes" rows="3"
+                              placeholder="Enter any notes for this bulk approval..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="performBulkApproval()">
+                    Approve All
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // Handle select all checkboxes
+    $('#select-all, #select-all-header').change(function() {
+        var isChecked = $(this).is(':checked');
+        $('.transaction-checkbox').prop('checked', isChecked);
+        updateBulkActionButton();
+    });
+
+    // Handle individual checkbox changes
+    $('.transaction-checkbox').change(function() {
+        updateBulkActionButton();
+        updateSelectAllState();
+    });
+
+    // Bulk approve button click
+    $('#bulk-approve-btn').click(function() {
+        var selectedCount = $('.transaction-checkbox:checked').length;
+        $('#selected-count').text(selectedCount);
+        $('#bulkActionModal').modal('show');
+    });
+
+    function updateBulkActionButton() {
+        var checkedCount = $('.transaction-checkbox:checked').length;
+        $('#bulk-approve-btn').prop('disabled', checkedCount === 0);
+    }
+
+    function updateSelectAllState() {
+        var totalCheckboxes = $('.transaction-checkbox').length;
+        var checkedCheckboxes = $('.transaction-checkbox:checked').length;
+
+        if (checkedCheckboxes === 0) {
+            $('#select-all, #select-all-header').prop('indeterminate', false).prop('checked', false);
+        } else if (checkedCheckboxes === totalCheckboxes) {
+            $('#select-all, #select-all-header').prop('indeterminate', false).prop('checked', true);
+        } else {
+            $('#select-all, #select-all-header').prop('indeterminate', true);
+        }
+    }
+});
+
+function quickApprove(transactionId) {
+    updateReviewStatus(transactionId, 'approved', 'Quick approval from review queue')
+        .then(function(response) {
+            if (response.success) {
+                location.reload();
+            } else {
+                alert('Error: ' + response.error);
+            }
+        });
+}
+
+function quickReject(transactionId) {
+    var reason = prompt('Reason for rejection:');
+    if (reason) {
+        updateReviewStatus(transactionId, 'rejected', reason)
+            .then(function(response) {
+                if (response.success) {
+                    location.reload();
+                } else {
+                    alert('Error: ' + response.error);
+                }
+            });
+    }
+}
+
+function performBulkApproval() {
+    var selectedIds = [];
+    $('.transaction-checkbox:checked').each(function() {
+        selectedIds.push(parseInt($(this).val()));
+    });
+
+    var notes = $('#bulk-notes').val() || 'Bulk approval from review queue';
+
+    bulkApprove(selectedIds, notes)
+        .then(function(response) {
+            $('#bulkActionModal').modal('hide');
+            if (response.success) {
+                location.reload();
+            } else {
+                alert('Error: ' + response.error);
+            }
+        });
+}
+</script>
+{% endblock %}
