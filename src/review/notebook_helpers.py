@@ -15,6 +15,7 @@ import warnings
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from storage.duckdb_manager import DuckDBManager
+from storage.connection_manager import DuckDBConnectionManager
 from categorization.rules_engine import RulesEngine
 from config import get_config
 
@@ -30,6 +31,8 @@ class ReviewWorkflow:
     """Enhanced review workflow for Jupyter notebooks."""
 
     def __init__(self):
+        # Use singleton connection manager
+        self.connection_manager = DuckDBConnectionManager()
         self.db = DuckDBManager()
         self.rules_engine = RulesEngine()
         self.config = get_config()
@@ -40,6 +43,7 @@ class ReviewWorkflow:
             self.db.create_review_views()
         except Exception as e:
             print(f"Warning: Could not initialize review views: {e}")
+            print(f"If database is locked, run: python fix_database_lock.py")
 
     def get_review_queue(self, status: str = 'pending', priority: int = None,
                         risk_level: str = None, limit: int = 50) -> pd.DataFrame:
