@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from ingestion.base import StandardTransaction
 from categorization.rules_engine import CategoryResult
 from config import get_config
+from storage.sql_schema_manager import SQLSchemaManager
+from storage.connection_manager import DuckDBConnectionManager
 
 
 class DuckDBManager:
@@ -23,265 +25,81 @@ class DuckDBManager:
     def __init__(self, db_path: Optional[Path] = None):
         self.config = get_config()
         self.logger = logging.getLogger(__name__)
-        
-        # Use provided path or get from config
-        self.db_path = db_path or self.config.get_database_path()
-        self.connection = None
-        
-        # Ensure database directory exists
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        
+
+        # Use singleton connection manager
+        self.connection_manager = DuckDBConnectionManager()
+
         # Layer configuration
         self.staging_table = "asn_transactie_stg"
         self.integration_table = "asn_transactie"
         self.business_view = "vw_asn_transactie"
+
+        # Initialize SQL schema manager
+        self.sql_manager = SQLSchemaManager()
     
     def connect(self):
-        """Connect to DuckDB database."""
-        if self.connection is None:
-            self.connection = duckdb.connect(str(self.db_path))
-            self.logger.info(f"Connected to DuckDB: {self.db_path}")
+        """Get database connection via connection manager."""
+        connection = self.connection_manager.get_connection()
 
-        return self.connection
+        # Update SQL manager connection
+        self.sql_manager.connection = connection
+
+        return connection
 
     def initialize_schema(self):
-        """Initialize database schema with staging and integration layers."""
-        return self._initialize_schema()
+        """Initialize database schema using SQL files."""
+        conn = self.connect()
+
+        # First, run the base schema initialization
+        result = self.sql_manager.initialize_database(conn)
+
+        # Then run any pending migrations
+        try:
+            migration_result = self.sql_manager.run_migrations(conn)
+            result['migrations'] = migration_result
+
+            if migration_result['errors']:
+                self.logger.warning(f"Some migrations had errors: {migration_result['errors']}")
+            else:
+                self.logger.info(f"Migrations completed successfully")
+
+        except Exception as e:
+            self.logger.error(f"Migration process failed: {e}")
+            result['migration_error'] = str(e)
+
+        return result
     
     def disconnect(self):
         """Disconnect from DuckDB database."""
-        if self.connection is not None:
-            self.connection.close()
-            self.connection = None
-            self.logger.info("Disconnected from DuckDB")
+        # Don't actually close - let connection manager handle it
+        self.logger.debug("Disconnect called - managed by connection manager")
+
+    @classmethod
+    def force_disconnect_all(cls):
+        """Force disconnect all DuckDB connections (emergency use)."""
+        DuckDBConnectionManager.reset_instance()
+
+        import gc
+        import duckdb
+
+        # Force garbage collection to clean up any orphaned connections
+        gc.collect()
+
+        # Try to close any remaining connections
+        try:
+            duckdb.close()
+        except:
+            pass
     
-    def _initialize_schema(self):
-        """Initialize database schema with staging and integration layers."""
-        conn = self.connect()
-        
-        # Create staging table - raw ingestion layer
-        conn.execute(f"""
-            CREATE TABLE IF NOT EXISTS {self.staging_table} (
-                load_id UUID DEFAULT gen_random_uuid(),
-                loaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                source_file VARCHAR NOT NULL,
-                source_file_hash VARCHAR,
-                
-                -- Raw transaction data (as strings for flexibility)
-                boekings_datum VARCHAR NOT NULL,
-                rekening_nr_self VARCHAR NOT NULL,
-                rekening_nr VARCHAR,
-                naam_rekening VARCHAR,
-                adres VARCHAR,
-                postcode VARCHAR,
-                plaats VARCHAR,
-                valuta_rekening VARCHAR NOT NULL,
-                saldo_voor_mutatie VARCHAR,
-                valuta_mutatie VARCHAR NOT NULL,
-                bedrag VARCHAR NOT NULL,
-                journaal_datum VARCHAR,
-                valuta_datum VARCHAR,
-                transactie_code VARCHAR,
-                transactie_afk VARCHAR,
-                transactie_volgnr VARCHAR,
-                betalingskenmerk VARCHAR,
-                omschrijving TEXT,
-                afschriftnr VARCHAR,
-                
-                -- Data quality flags
-                is_processed BOOLEAN DEFAULT FALSE,
-                has_errors BOOLEAN DEFAULT FALSE,
-                error_messages TEXT,
-                
-                -- Business key for deduplication (will be calculated in application)
-                business_key VARCHAR
-            )
-        """)
-        
-        # Create sequence for integration table IDs
-        conn.execute(f"""
-            CREATE SEQUENCE IF NOT EXISTS asn_transactie_id_seq START 1;
-        """)
-        
-        # Create integration table - cleaned and typed data
-        conn.execute(f"""
-            CREATE TABLE IF NOT EXISTS {self.integration_table} (
-                id BIGINT PRIMARY KEY DEFAULT nextval('asn_transactie_id_seq'),
-                
-                -- Source tracking
-                source_load_id UUID,
-                source_file VARCHAR,
-                first_seen_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                last_updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                
-                -- Transaction data (properly typed)
-                boekings_datum DATE NOT NULL,
-                rekening_nr_self VARCHAR NOT NULL,
-                rekening_nr VARCHAR,
-                naam_rekening VARCHAR,
-                adres VARCHAR,
-                postcode VARCHAR,
-                plaats VARCHAR,
-                valuta_rekening VARCHAR NOT NULL,
-                saldo_voor_mutatie DECIMAL(12,2),
-                valuta_mutatie VARCHAR NOT NULL,
-                bedrag DECIMAL(12,2) NOT NULL,
-                journaal_datum DATE,
-                valuta_datum DATE,
-                transactie_code INTEGER,
-                transactie_afk VARCHAR,
-                transactie_volgnr INTEGER,
-                betalingskenmerk VARCHAR,
-                omschrijving TEXT,
-                afschriftnr INTEGER,
-                categorie_asn VARCHAR,
-                
-                -- Enrichment data
-                category VARCHAR,
-                confidence DECIMAL(4,3),
-                vat_deductible BOOLEAN DEFAULT FALSE,
-                vat_rate DECIMAL(4,3),
-
-                -- Review tracking
-                review_status VARCHAR DEFAULT 'pending',  -- pending, flagged, reviewing, approved, rejected
-                review_priority INTEGER DEFAULT 5,       -- 1=urgent, 5=normal, 9=low
-                reviewed_by VARCHAR,
-                reviewed_at TIMESTAMP,
-                review_notes TEXT,
-                tax_override_amount DECIMAL(12,2),
-                tax_override_rate DECIMAL(4,3),
-                tax_override_reason VARCHAR,
-                review_flags TEXT,                        -- JSON array of flags
-
-                -- Data quality
-                data_quality_score DECIMAL(3,2),
-                validation_status VARCHAR DEFAULT 'pending',
-
-                -- Business key and versioning
-                business_key VARCHAR NOT NULL,
-                record_hash VARCHAR,
-                is_current BOOLEAN DEFAULT TRUE,
-                
-                -- Constraints will be handled in application logic
-            )
-        """)
-        
-        # Create the enhanced business view (with error handling)
-        try:
-            conn.execute(f"""
-                CREATE OR REPLACE VIEW {self.business_view} AS
-                SELECT
-                    -- Basic columns first
-                    boekings_datum,
-                    omschrijving,
-                    bedrag,
-                    naam_rekening,
-                    rekening_nr,
-
-                    -- Simple categorization
-                    COALESCE(categorie_asn, 'onbekend') as categorie,
-
-                    -- Transaction type
-                    CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
-
-                    -- Simple calculations
-                    bedrag / 1.21 as bedrag_ex_btw,
-                    (bedrag / 1.21) * 0.21 as bedrag_btw,
-
-                    -- Date parts (only if boekings_datum is properly typed as DATE)
-                    date_part('quarter', boekings_datum) as kwartaal,
-                    date_part('year', boekings_datum) as jaar,
-
-                    -- Other fields
-                    betalingskenmerk,
-                    categorie_asn,
-                    source_file
-
-                FROM {self.integration_table}
-                WHERE bedrag != 0
-                ORDER BY boekings_datum DESC
-            """)
-            self.logger.info("Business view created successfully")
-        except Exception as e:
-            self.logger.warning(f"Could not create business view, will retry after data ingestion: {e}")
-            # Create a minimal fallback view that doesn't use date functions
-            try:
-                conn.execute(f"""
-                    CREATE OR REPLACE VIEW {self.business_view} AS
-                    SELECT
-                        boekings_datum,
-                        omschrijving,
-                        bedrag,
-                        naam_rekening,
-                        rekening_nr,
-                        COALESCE(categorie_asn, 'onbekend') as categorie,
-                        CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
-                        betalingskenmerk,
-                        categorie_asn,
-                        source_file
-                    FROM {self.integration_table}
-                    WHERE bedrag != 0
-                    ORDER BY boekings_datum DESC
-                """)
-                self.logger.info("Minimal business view created as fallback")
-            except Exception as e2:
-                self.logger.warning(f"Could not create even minimal view: {e2}")
-        #AND is_current = TRUE
-        # Create performance indexes
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_stg_business_key ON {self.staging_table}(business_key)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_stg_source_file ON {self.staging_table}(source_file)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_stg_processed ON {self.staging_table}(is_processed)")
-        
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_business_key ON {self.integration_table}(business_key)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_booking_date ON {self.integration_table}(boekings_datum)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_category ON {self.integration_table}(category)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_amount ON {self.integration_table}(bedrag)")
-        conn.execute(f"CREATE INDEX IF NOT EXISTS idx_int_current ON {self.integration_table}(is_current)")
-        
-        self.logger.info("Enhanced database schema with staging and integration layers initialized")
-
     def recreate_business_view(self):
-        """Recreate business view after data ingestion when proper data types are available."""
+        """Recreate business view after data ingestion."""
         conn = self.connect()
-
         try:
-            conn.execute(f"""
-                CREATE OR REPLACE VIEW {self.business_view} AS
-                SELECT
-                    -- Basic columns first
-                    boekings_datum,
-                    omschrijving,
-                    bedrag,
-                    naam_rekening,
-                    rekening_nr,
-
-                    -- Simple categorization
-                    COALESCE(categorie_asn, 'onbekend') as categorie,
-
-                    -- Transaction type
-                    CASE WHEN bedrag < 0 THEN 'uitgaven' ELSE 'inkomsten' END as transactie_type,
-
-                    -- Simple calculations
-                    bedrag / 1.21 as bedrag_ex_btw,
-                    (bedrag / 1.21) * 0.21 as bedrag_btw,
-
-                    -- Date parts (only if boekings_datum is properly typed as DATE)
-                    date_part('quarter', boekings_datum) as kwartaal,
-                    date_part('year', boekings_datum) as jaar,
-
-                    -- Other fields
-                    betalingskenmerk,
-                    categorie_asn,
-                    source_file
-
-                FROM {self.integration_table}
-                WHERE bedrag != 0
-                ORDER BY boekings_datum DESC
-            """)
-            self.logger.info("Business view recreated successfully with full functionality")
+            self.sql_manager.recreate_views(conn)
+            self.logger.info("Business view recreated successfully")
             return True
         except Exception as e:
-            self.logger.warning(f"Could not recreate full business view: {e}")
+            self.logger.warning(f"Could not recreate business view: {e}")
             return False
     
     def ingest_csv_to_staging(self, csv_file_path: str, source_file_hash: str = None) -> Dict[str, Any]:
@@ -867,130 +685,76 @@ class DuckDBManager:
         """Context manager entry."""
         self.connect()
         return self
-    
+
     def __exit__(self, exc_type, exc_val, exc_tb):
         """Context manager exit."""
-        self.disconnect()
+        # Don't disconnect - connection is managed globally
+        pass
 
     # Review Queue Management Methods
     def create_review_views(self):
         """Create SQL views for transaction review management."""
         conn = self.connect()
-
-        # Review queue view - prioritized transactions needing review
-        conn.execute(f"""
-            CREATE OR REPLACE VIEW vw_review_queue AS
-            SELECT
-                id,
-                boekings_datum,
-                naam_rekening,
-                omschrijving,
-                bedrag,
-                category,
-                confidence,
-                vat_deductible,
-                vat_rate,
-                review_status,
-                review_priority,
-                review_flags,
-                reviewed_by,
-                reviewed_at,
-                review_notes,
-                tax_override_amount,
-                tax_override_rate,
-                tax_override_reason,
-                -- Calculated fields
-                CASE
-                    WHEN tax_override_amount IS NOT NULL THEN tax_override_amount
-                    WHEN vat_deductible THEN ABS(bedrag) * COALESCE(vat_rate, 0.21)
-                    ELSE 0
-                END as calculated_tax,
-                -- Age of review request
-                DATE_DIFF('day', first_seen_at, CURRENT_TIMESTAMP) as days_in_queue,
-                -- Risk score
-                CASE
-                    WHEN ABS(bedrag) > 5000 THEN 'HIGH'
-                    WHEN confidence < 0.7 THEN 'MEDIUM'
-                    WHEN review_flags IS NOT NULL THEN 'MEDIUM'
-                    ELSE 'LOW'
-                END as risk_level
-            FROM {self.integration_table}
-            WHERE is_current = TRUE
-                AND review_status IN ('pending', 'flagged', 'reviewing')
-            ORDER BY review_priority ASC, days_in_queue DESC, ABS(bedrag) DESC
-        """)
-
-        # Review statistics view
-        conn.execute(f"""
-            CREATE OR REPLACE VIEW vw_review_stats AS
-            SELECT
-                review_status,
-                COUNT(*) as transaction_count,
-                SUM(ABS(bedrag)) as total_amount,
-                AVG(confidence) as avg_confidence,
-                AVG(review_priority) as avg_priority,
-                COUNT(CASE WHEN review_flags IS NOT NULL THEN 1 END) as flagged_count
-            FROM {self.integration_table}
-            WHERE is_current = TRUE
-            GROUP BY review_status
-            ORDER BY
-                CASE review_status
-                    WHEN 'flagged' THEN 1
-                    WHEN 'reviewing' THEN 2
-                    WHEN 'pending' THEN 3
-                    WHEN 'approved' THEN 4
-                    WHEN 'rejected' THEN 5
-                END
-        """)
-
-        # Tax adjustment tracking view
-        conn.execute(f"""
-            CREATE OR REPLACE VIEW vw_tax_adjustments AS
-            SELECT
-                id,
-                boekings_datum,
-                naam_rekening,
-                omschrijving,
-                bedrag,
-                vat_rate as original_vat_rate,
-                tax_override_rate,
-                ABS(bedrag) * COALESCE(vat_rate, 0.21) as original_tax,
-                tax_override_amount,
-                tax_override_amount - (ABS(bedrag) * COALESCE(vat_rate, 0.21)) as tax_difference,
-                tax_override_reason,
-                reviewed_by,
-                reviewed_at
-            FROM {self.integration_table}
-            WHERE is_current = TRUE
-                AND tax_override_amount IS NOT NULL
-            ORDER BY reviewed_at DESC
-        """)
-
-        self.logger.info("Review views created successfully")
+        try:
+            self.sql_manager.create_views(conn)
+            self.logger.info("Review views created successfully")
+        except Exception as e:
+            self.logger.error(f"Failed to create review views: {e}")
+            raise
 
     def get_review_queue(self, status: str = None, priority: int = None,
                         risk_level: str = None, limit: int = 100) -> pd.DataFrame:
         """Get transactions in review queue with optional filters."""
         conn = self.connect()
 
-        query = "SELECT * FROM vw_review_queue WHERE 1=1"
-        params = []
+        try:
+            query = "SELECT * FROM vw_review_queue WHERE 1=1"
+            params = []
 
-        if status:
-            query += " AND review_status = ?"
-            params.append(status)
+            if status:
+                query += " AND review_status = ?"
+                params.append(status)
 
-        if priority:
-            query += " AND review_priority = ?"
-            params.append(priority)
+            if priority:
+                query += " AND review_priority = ?"
+                params.append(priority)
 
-        if risk_level:
-            query += " AND risk_level = ?"
-            params.append(risk_level)
+            if risk_level:
+                query += " AND risk_level = ?"
+                params.append(risk_level)
 
-        query += f" LIMIT {limit}"
+            query += f" LIMIT {limit}"
 
-        return conn.execute(query, params).df()
+            result = conn.execute(query, params).df()
+            print(f"DEBUG: Main query result type: {type(result)}, is_none: {result is None}")
+            return result if result is not None else pd.DataFrame()
+
+        except Exception as e:
+            # Fallback to direct table query if view doesn't exist
+            print(f"Warning: vw_review_queue view not found, using fallback query: {e}")
+
+            query = f"""
+            SELECT
+                id, boekings_datum, naam_rekening, omschrijving, bedrag,
+                category, confidence, vat_deductible, vat_rate,
+                review_status, review_priority, review_flags,
+                reviewed_by, reviewed_at, review_notes,
+                CASE
+                    WHEN ABS(bedrag) > 5000 THEN 'HIGH'
+                    WHEN confidence < 0.7 THEN 'MEDIUM'
+                    ELSE 'LOW'
+                END as risk_level
+            FROM {self.integration_table}
+            WHERE is_current = TRUE
+                AND review_status = COALESCE(?, review_status)
+            ORDER BY review_priority ASC, ABS(bedrag) DESC
+            LIMIT {limit}
+            """
+
+            params = [status] if status else [None]
+            result = conn.execute(query, params).df()
+            print(f"DEBUG: Fallback query result type: {type(result)}, is_none: {result is None}")
+            return result if result is not None else pd.DataFrame()
 
     def flag_transaction_for_review(self, transaction_id: int, priority: int = 2,
                                   flags: List[str] = None, reason: str = None):
