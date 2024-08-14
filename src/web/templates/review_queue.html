@@ -102,18 +102,20 @@
                         <td>{{ transaction.boekings_datum }}</td>
                         <td>{{ transaction.naam_rekening or 'Unknown' }}</td>
                         <td>
-                            <div>{{ transaction.omschrijving[:60] }}{% if transaction.omschrijving|length > 60 %}...{% endif %}</div>
+                            <div>{{ (transaction.omschrijving or '')[:60] }}{% if transaction.omschrijving and transaction.omschrijving|length > 60 %}...{% endif %}</div>
                             {% if transaction.review_flags %}
                             <div class="mt-1">
-                                {% for flag in transaction.review_flags.strip('[]').replace("'", "").split(', ') %}
+                                {% for flag in (transaction.review_flags or '').strip('[]').replace("'", "").split(', ') %}
+                                    {% if flag.strip() %}
                                     <span class="badge bg-secondary me-1">{{ flag }}</span>
+                                    {% endif %}
                                 {% endfor %}
                             </div>
                             {% endif %}
                         </td>
                         <td>
                             <strong>€{{ "%.2f"|format(transaction.bedrag) }}</strong>
-                            {% if transaction.calculated_tax > 0 %}
+                            {% if transaction.calculated_tax and transaction.calculated_tax > 0 %}
                                 <br><small class="text-muted">Tax: €{{ "%.2f"|format(transaction.calculated_tax) }}</small>
                             {% endif %}
                         </td>
@@ -121,6 +123,7 @@
                             <span class="badge bg-info">{{ transaction.category }}</span>
                         </td>
                         <td>
+                            {% if transaction.confidence is not none %}
                             <div class="progress" style="height: 20px;">
                                 <div class="progress-bar
                                     {% if transaction.confidence < 0.5 %}bg-danger
@@ -130,6 +133,9 @@
                                     {{ "%.0f"|format(transaction.confidence * 100) }}%
                                 </div>
                             </div>
+                            {% else %}
+                            <span class="text-muted">N/A</span>
+                            {% endif %}
                         </td>
                         <td>
                             <span class="badge
