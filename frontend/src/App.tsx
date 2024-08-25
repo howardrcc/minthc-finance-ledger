@@ -1,0 +1,35 @@
+import React from 'react';
+import { Routes, Route } from 'react-router-dom';
+import { Layout } from 'antd';
+import AppHeader from './components/layout/AppHeader';
+import AppSidebar from './components/layout/AppSidebar';
+import ReviewQueue from './pages/ReviewQueue';
+import Transactions from './pages/Transactions';
+import Analytics from './pages/Analytics';
+import Rules from './pages/Rules';
+import Settings from './pages/Settings';
+
+const { Content } = Layout;
+
+function App() {
+  return (
+    <Layout>
+      <AppSidebar />
+      <Layout>
+        <AppHeader />
+        <Content>
+          <Routes>
+            <Route path="/" element={<ReviewQueue />} />
+            <Route path="/review" element={<ReviewQueue />} />
+            <Route path="/transactions" element={<Transactions />} />
+            <Route path="/analytics" element={<Analytics />} />
+            <Route path="/rules" element={<Rules />} />
+            <Route path="/settings" element={<Settings />} />
+          </Routes>
+        </Content>
+      </Layout>
+    </Layout>
+  );
+}
+
+export default App;
