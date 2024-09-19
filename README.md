@@ -23,41 +23,154 @@ config/
 └── categorization_rules.yaml  # Transaction categorization rules
 ```
 
+## Quick Start
+
+### 🚀 Development Scripts
+
+**Start both backend and frontend:**
+
+```bash
+# PowerShell (Windows)
+.\start-dev.ps1
+
+# Bash (Linux/macOS)
+./start-dev.sh
+```
+
+**Start individual services:**
+
+```bash
+# Backend only
+.\start-dev.ps1 backend    # or ./start-dev.sh backend
+
+# Frontend only
+.\start-dev.ps1 frontend   # or ./start-dev.sh frontend
+```
+
+### 🎯 VSCode Integration
+
+Open the project in VSCode for the best development experience:
+
+**Quick Actions (Ctrl+Shift+P):**
+
+- `Tasks: Run Task` → "Start Both (Backend + Frontend)"
+- `Debug: Start Debugging` → "🚀 Debug Full Stack"
+
+**Available Tasks:**
+
+- Install Backend Dependencies
+- Install Frontend Dependencies
+- Start Backend API
+- Start Frontend Dev Server
+- Build Frontend
+- Lint Frontend
+- Test Frontend
+- Database: Initialize Fresh DB
+
+**Debug Configurations:**
+
+- 🐍 Debug Backend API
+- ⚛️ Debug Frontend (Node.js)
+- 🚀 Debug Full Stack (both together)
+- 🧪 Debug Backend Tests
+- 💾 Debug Database Initialization
+
+### 📊 Application URLs
+
+After starting the development servers:
+
+- **Frontend**: http://localhost:3000 (React + Vite)
+- **Backend API**: http://localhost:8000
+- **API Documentation**: http://localhost:8000/api/docs
+- **Health Check**: http://localhost:8000/api/health
+
 ## Environment Setup
 
-The project uses a Python virtual environment located in the repository root:
+The project uses separate environments for backend and frontend:
 
-**Windows activation:**
-```
-.\Scripts\Activate.ps1
+### Backend (Python)
+
+**Virtual environment activation:**
+
+```bash
+# Windows
+.\venv\Scripts\Activate.ps1
+
+# Linux/macOS
+source venv/bin/activate
 ```
 
-**Linux activation:**
-```
-source bin/activate
+**Backend dependencies:**
+
+```bash
+pip install -r requirements-api.txt
 ```
 
-**Package installation:**
-```
-pip install duckdb==0.9.2 notebook jupysql pandas matplotlib duckdb-engine pyyaml
+### Frontend (Node.js)
+
+**Frontend dependencies:**
+
+```bash
+cd frontend
+npm install
 ```
 
 ## Core Architecture
 
+### Modern Full-Stack Architecture
+
+The system now features a modern React frontend with FastAPI backend:
+
+```
+finance-ledger/
+├── backend/
+│   ├── src/api/           # FastAPI endpoints & services
+│   ├── src/storage/       # DuckDB connection management
+│   ├── sql/migrations/    # Database schema migrations
+│   └── sql/views/         # Tax reporting views
+├── frontend/
+│   ├── src/components/    # React components
+│   │   ├── transactions/  # Transaction table & tax editor
+│   │   ├── common/        # Reusable components (filters)
+│   │   └── layout/        # App layout components
+│   ├── src/hooks/         # React Query data fetching
+│   ├── src/stores/        # Zustand state management
+│   └── src/types/         # TypeScript type definitions
+└── .vscode/              # VSCode tasks & debug configs
+```
+
+**Technology Stack:**
+
+- **Frontend**: React 18 + TypeScript + Vite + Antd + TanStack Query + Zustand
+- **Backend**: FastAPI + Python + DuckDB + Pydantic
+- **Development**: VSCode tasks, debug configurations, cross-platform scripts
+
+**Key Features:**
+
+- 🏦 **Tax Review Interface**: Review and modify tax calculations with confidence scoring
+- 📊 **Advanced Filtering**: Period-based filters, saved filter sets, faceted search
+- 💰 **Tax Override System**: Manual tax adjustments with audit trails
+- 📈 **Real-time Analytics**: Tax summaries by quarter/year with aggregations
+- 🔍 **Transaction Search**: Full-text search with sorting and pagination
+- 🎯 **Business Rules**: Automated categorization with rule management (planned)
+
 ### Professional System Components
 
 1. **Configuration Management**: All settings centralized in YAML files
+
    - `config/settings.yaml`: Database paths, parser settings, validation rules
    - `config/categorization_rules.yaml`: Transaction categorization logic
    - Platform-specific path resolution (Windows/Linux/portable)
 
 2. **Generic Ingestion System**:
+
    - `TransactionIngestionManager`: Orchestrates multiple bank parsers
    - `BankParser`: Abstract base class for bank-specific CSV parsers
    - `StandardTransaction`: Unified data model for all transactions
    - Comprehensive data validation with configurable rules
 
 3. **Rule-Based Categorization**:
+
    - `RulesEngine`: Configurable transaction categorization
    - Priority-based rule matching with confidence scores
    - VAT deductibility tracking and calculations
@@ -76,12 +189,14 @@ pip install duckdb==0.9.2 notebook jupysql pandas matplotlib duckdb-engine pyyam
 ### Database Schema
 
 The system uses DuckDB with these main objects:
+
 - **asn_transactie**: Main transaction table with columns for booking date, amounts, account details, descriptions
 - **vw_asn_transactie**: View that categorizes transactions and calculates VAT amounts (21% rate)
 
 ## Working with the Professional System
 
 ### Quick Start
+
 ```python
 # Modern approach using configuration system
 python example_with_config.py
@@ -90,34 +205,38 @@ python example_with_config.py
 ### Key Usage Patterns
 
 1. **Configuration-Based Processing**:
+
    ```python
    from src.config import get_config
    from src.ingestion import TransactionIngestionManager, ASNParser
-   
+
    config = get_config()
    manager = TransactionIngestionManager()
    manager.register_parser(ASNParser())
-   
+
    result = manager.ingest_file(csv_file, "asn")
    ```
 
 2. **Rule-Based Categorization**:
+
    ```python
    from src.categorization import RulesEngine
-   
+
    categorizer = RulesEngine()
    category_results = categorizer.categorize_batch(transactions)
    ```
 
 3. **Data Validation**:
+
    ```python
    from src.ingestion import TransactionValidator
-   
+
    validator = TransactionValidator()
    enhanced_result, validation_results = validator.validate_ingestion_result(result)
    ```
 
 ### Configuration Management
+
 - All settings in `config/settings.yaml` and `config/categorization_rules.yaml`
 - Platform-specific paths automatically resolved
 - Environment variable overrides supported (`FINANCE_DB_PATH`, `FINANCE_LOG_LEVEL`, etc.)
@@ -126,6 +245,7 @@ python example_with_config.py
 ### Professional CLI Usage
 
 **Main Commands:**
+
 ```bash
 # Process transactions with full workflow
 python finance_ledger.py process data/ --bank asn --output results.json
@@ -144,6 +264,7 @@ python finance_ledger.py config --show
 ```
 
 **Quick Scripts:**
+
 ```bash
 # Windows
 finance-ledger.bat process data/ --bank asn
@@ -153,6 +274,7 @@ finance-ledger.bat process data/ --bank asn
 ```
 
 ### Legacy Interactive Analysis
+
 1. Start Jupyter: `jupyter lab` or `jupyter notebook`
 2. Open `asn.ipynb` for interactive analysis (still useful for exploration)
 3. Use CLI for automated processing and production workflows
@@ -164,10 +286,32 @@ finance-ledger.bat process data/ --bank asn
 - VAT calculations assume 21% rate (Dutch standard rate)
 - Transaction categorization may need updates for new merchants/patterns
 
+## Recent Updates
+
+### ✅ **Latest Improvements (September 2025)**
+
+- **🚀 Modern React Frontend**: Complete React 18 + TypeScript frontend with Antd UI
+- **🔧 Development Scripts**: Cross-platform PowerShell/Bash scripts for easy development
+- **🎯 VSCode Integration**: Full debugging and task configurations for seamless development
+- **📦 Dependency Updates**: All dependencies updated to latest stable versions and pinned exactly
+  - **Backend**: DuckDB 1.4.0, FastAPI 0.116.2, Pydantic 2.11.9, pandas 2.3.2
+  - **Frontend**: React 18.3.1, Antd 5.27.3, TanStack Query 4.41.0, TypeScript 5.9.2
+- **💰 Tax Review System**: Advanced transaction filtering, tax override management, period-based analysis
+- **🏗️ FastAPI Backend**: Complete RESTful API with tax overrides, business rules, and reporting endpoints
+
 ## TODO
 
 - [ ] ignore VAT on international invoices/bank statements
 - [ ] create tutorial
 - [ ] what is the use of scheduling of the .csv is static/manual?
 - [ ] visualizing with Apache Echarts
-
+- [ ] so after ingestion, the first thing we want is validation;
+  - Do we have all rows
+  - What are totals debit/credit and is it the same as the yearly bank summary
+- [x] remove all sql code from @storage\duckdb_manager.py into sql files
+- [x] all requirements.txt to newest version and pin versions from now on and update
+- [x] Modern React frontend with tax review interface
+- [x] FastAPI backend with comprehensive endpoints
+- [x] Development automation scripts and VSCode integration
+- [ ] while developing, many database locks and killing of the process. This is ca be a huge risk in terms of data loss.
+      has to be mitigated, maybe by make it clear the principles should be to be always to delete the database.
