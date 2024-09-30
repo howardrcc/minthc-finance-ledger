@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Table, Tag, Typography, Button, Space, Tooltip, Checkbox } from 'antd';
-import { EyeOutlined, EditOutlined, HistoryOutlined } from '@ant-design/icons';
+import { Table, Tag, Typography, Button, Space, Tooltip, Checkbox, Progress, Badge } from 'antd';
+import { EyeOutlined, EditOutlined, HistoryOutlined, BulkOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useTransactionStore } from '@/stores/transactionStore';
 import type { Transaction, PaginationMeta } from '@/types/api';
+import TaxHistoryModal from './TaxHistoryModal';
+import BulkTaxEditor from './BulkTaxEditor';
 
 const { Text } = Typography;
 
@@ -30,6 +32,10 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   showSelection = false,
 }) => {
   const { selectedTransactions, toggleTransaction, setSelectedTransactions } = useTransactionStore();
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
+  const [bulkEditorVisible, setBulkEditorVisible] = useState(false);
+  const [selectedTransactionForHistory, setSelectedTransactionForHistory] = useState<Transaction | null>(null);
+  const [taxHistory, setTaxHistory] = useState<any[]>([]);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -39,9 +45,27 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   };
 
   const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 0.8) return '#52c41a';
+    if (confidence >= 0.6) return '#faad14';
+    return '#ff4d4f';
+  };
+
+  const getConfidenceStatus = (confidence: number) => {
     if (confidence >= 0.8) return 'success';
     if (confidence >= 0.6) return 'warning';
-    return 'error';
+    return 'exception';
+  };
+
+  const handleViewHistory = (transaction: Transaction) => {
+    setSelectedTransactionForHistory(transaction);
+    // TODO: Fetch tax history from API
+    setTaxHistory([]);
+    setHistoryModalVisible(true);
+    onViewHistory?.(transaction);
+  };
+
+  const handleBulkEdit = () => {
+    setBulkEditorVisible(true);
   };
 
   const getTaxSourceTag = (source: string) => {
@@ -192,9 +216,16 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
       width: 100,
       align: 'center',
       render: (confidence: number) => (
-        <Tag color={getConfidenceColor(confidence)}>
-          {(confidence * 100).toFixed(0)}%
-        </Tag>
+        <Tooltip title={`AI confidence: ${(confidence * 100).toFixed(1)}%`}>
+          <Progress
+            type="circle"
+            percent={confidence * 100}
+            size={32}
+            status={getConfidenceStatus(confidence)}
+            strokeColor={getConfidenceColor(confidence)}
+            format={(percent) => `${percent?.toFixed(0)}%`}
+          />
+        </Tooltip>
       ),
     },
     {
@@ -232,7 +263,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
               type="text"
               size="small"
               icon={<HistoryOutlined />}
-              onClick={() => onViewHistory?.(record)}
+              onClick={() => handleViewHistory(record)}
             />
           </Tooltip>
         </Space>
@@ -241,7 +272,30 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   ];
 
   return (
-    <Table
+    <>
+      {showSelection && selectedTransactions.length > 0 && (
+        <div style={{ marginBottom: 16, padding: '12px 16px', backgroundColor: '#f0f2f5', borderRadius: 6 }}>
+          <Space>
+            <Text strong>{selectedTransactions.length} transaction(s) selected</Text>
+            <Button
+              icon={<BulkOutlined />}
+              onClick={handleBulkEdit}
+              type="primary"
+              size="small"
+            >
+              Bulk Edit Tax
+            </Button>
+            <Button
+              onClick={() => setSelectedTransactions([])}
+              size="small"
+            >
+              Clear Selection
+            </Button>
+          </Space>
+        </div>
+      )}
+
+      <Table
       columns={columns}
       dataSource={transactions}
       loading={loading}
@@ -272,6 +326,28 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
       }
       size="small"
     />
+
+      <TaxHistoryModal
+        visible={historyModalVisible}
+        transaction={selectedTransactionForHistory}
+        taxHistory={taxHistory}
+        onClose={() => {
+          setHistoryModalVisible(false);
+          setSelectedTransactionForHistory(null);
+        }}
+      />
+
+      <BulkTaxEditor
+        visible={bulkEditorVisible}
+        selectedTransactions={transactions.filter(t => selectedTransactions.includes(t.id))}
+        onClose={() => setBulkEditorVisible(false)}
+        onSuccess={() => {
+          setBulkEditorVisible(false);
+          setSelectedTransactions([]);
+          // TODO: Refresh data
+        }}
+      />
+    </>
   );
 };
 
