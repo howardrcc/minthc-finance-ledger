@@ -12,8 +12,21 @@ import {
   Card,
   Row,
   Col,
+  Progress,
+  Badge,
+  Tooltip,
+  Steps,
+  Slider,
+  Statistic,
 } from 'antd';
-import { CalculatorOutlined, SaveOutlined } from '@ant-design/icons';
+import {
+  CalculatorOutlined,
+  SaveOutlined,
+  ExclamationCircleOutlined,
+  CheckCircleOutlined,
+  InfoCircleOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import { useCreateTaxOverride, useDeleteTaxOverride } from '@/hooks/useTransactions';
 import { useUserStore } from '@/stores/userStore';
 import type { Transaction, TaxOverrideRequest } from '@/types/api';
@@ -36,6 +49,11 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [calculatedAmount, setCalculatedAmount] = useState<number>(0);
+  const [impactAnalysis, setImpactAnalysis] = useState<{
+    amountDiff: number;
+    rateDiff: number;
+    percentageChange: number;
+  } | null>(null);
   const { username } = useUserStore();
 
   const createOverride = useCreateTaxOverride();
@@ -64,11 +82,37 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
     }).format(amount);
   };
 
+  const getConfidenceColor = (confidence: number) => {
+    if (confidence >= 0.8) return '#52c41a'; // green
+    if (confidence >= 0.6) return '#faad14'; // orange
+    return '#ff4d4f'; // red
+  };
+
+  const getConfidenceStatus = (confidence: number) => {
+    if (confidence >= 0.8) return 'success';
+    if (confidence >= 0.6) return 'warning';
+    return 'exception';
+  };
+
+  const calculateImpact = (newAmount: number, newRate: number) => {
+    if (!transaction) return;
+
+    const originalAmount = transaction.final_tax_amount;
+    const originalRate = transaction.final_tax_rate;
+
+    const amountDiff = newAmount - originalAmount;
+    const rateDiff = newRate - originalRate;
+    const percentageChange = originalAmount > 0 ? (amountDiff / originalAmount) * 100 : 0;
+
+    setImpactAnalysis({ amountDiff, rateDiff, percentageChange });
+  };
+
   const handleRateChange = (rate: number | null) => {
     if (rate !== null && transaction) {
       const amount = Math.abs(transaction.bedrag) * (rate / 100);
       setCalculatedAmount(amount);
       form.setFieldValue('override_amount', amount);
+      calculateImpact(amount, rate / 100);
     }
   };
 
@@ -76,6 +120,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
     if (amount !== null && transaction) {
       const rate = (amount / Math.abs(transaction.bedrag)) * 100;
       form.setFieldValue('override_rate', rate);
+      calculateImpact(amount, rate / 100);
     }
   };
 
@@ -142,18 +187,68 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
       footer={null}
     >
       <Row gutter={[24, 16]}>
-        {/* Transaction Summary */}
+        {/* Transaction Summary with Confidence */}
         <Col span={24}>
           <Card size="small" style={{ marginBottom: 16 }}>
-            <Row gutter={16}>
-              <Col span={12}>
-                <Text strong>Date: </Text>
-                <Text>{new Date(transaction.boekings_datum).toLocaleDateString()}</Text>
+            <Row gutter={16} align="middle">
+              <Col span={10}>
+                <Space direction="vertical" size="small">
+                  <div>
+                    <Text strong>Date: </Text>
+                    <Text>{new Date(transaction.boekings_datum).toLocaleDateString()}</Text>
+                  </div>
+                  <div>
+                    <Text strong>Amount: </Text>
+                    <Text>{formatCurrency(transaction.bedrag)}</Text>
+                  </div>
+                </Space>
               </Col>
-              <Col span={12}>
-                <Text strong>Amount: </Text>
-                <Text>{formatCurrency(transaction.bedrag)}</Text>
+              <Col span={8}>
+                <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                  <div>
+                    <Text strong>Confidence: </Text>
+                    <Tooltip title={`AI confidence: ${(transaction.confidence * 100).toFixed(1)}%`}>
+                      <Progress
+                        percent={transaction.confidence * 100}
+                        size="small"
+                        status={getConfidenceStatus(transaction.confidence)}
+                        strokeColor={getConfidenceColor(transaction.confidence)}
+                        showInfo={false}
+                        style={{ minWidth: 80 }}
+                      />
+                    </Tooltip>
+                  </div>
+                  <div>
+                    <Text strong>Status: </Text>
+                    <Badge
+                      status={transaction.review_status === 'approved' ? 'success' :
+                             transaction.review_status === 'flagged' ? 'error' : 'processing'}
+                      text={transaction.review_status.charAt(0).toUpperCase() + transaction.review_status.slice(1)}
+                    />
+                  </div>
+                </Space>
               </Col>
+              <Col span={6}>
+                <div style={{ textAlign: 'center' }}>
+                  {transaction.confidence < 0.6 && (
+                    <Tooltip title="Low confidence - Manual review recommended">
+                      <WarningOutlined style={{ color: '#faad14', fontSize: 24 }} />
+                    </Tooltip>
+                  )}
+                  {transaction.confidence >= 0.6 && transaction.confidence < 0.8 && (
+                    <Tooltip title="Medium confidence - Review suggested">
+                      <ExclamationCircleOutlined style={{ color: '#1890ff', fontSize: 24 }} />
+                    </Tooltip>
+                  )}
+                  {transaction.confidence >= 0.8 && (
+                    <Tooltip title="High confidence - Auto-approved">
+                      <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 24 }} />
+                    </Tooltip>
+                  )}
+                </div>
+              </Col>
+            </Row>
+            <Row>
               <Col span={24} style={{ marginTop: 8 }}>
                 <Text strong>Description: </Text>
                 <Text>{transaction.omschrijving}</Text>
@@ -191,6 +286,52 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
         <Col span={12}>
           <Title level={5}>New Tax Override</Title>
+
+          {/* Visual Calculator */}
+          <Card size="small" style={{ marginBottom: 16, backgroundColor: '#f8f9fa' }}>
+            <Title level={5} style={{ margin: 0, marginBottom: 8 }}>Quick Tax Calculator</Title>
+            <Row gutter={[16, 8]}>
+              <Col span={24}>
+                <Text type="secondary">Common VAT Rates:</Text>
+              </Col>
+              <Col span={6}>
+                <Button
+                  size="small"
+                  onClick={() => handleRateChange(21)}
+                  type={form.getFieldValue('override_rate') === 21 ? 'primary' : 'default'}
+                >
+                  21%
+                </Button>
+              </Col>
+              <Col span={6}>
+                <Button
+                  size="small"
+                  onClick={() => handleRateChange(9)}
+                  type={form.getFieldValue('override_rate') === 9 ? 'primary' : 'default'}
+                >
+                  9%
+                </Button>
+              </Col>
+              <Col span={6}>
+                <Button
+                  size="small"
+                  onClick={() => handleRateChange(0)}
+                  type={form.getFieldValue('override_rate') === 0 ? 'primary' : 'default'}
+                >
+                  0%
+                </Button>
+              </Col>
+              <Col span={6}>
+                <Button
+                  size="small"
+                  onClick={() => handleRateChange(6)}
+                  type={form.getFieldValue('override_rate') === 6 ? 'primary' : 'default'}
+                >
+                  6%
+                </Button>
+              </Col>
+            </Row>
+          </Card>
           <Form form={form} layout="vertical" onFinish={handleSubmit}>
             <Form.Item
               name="override_rate"
@@ -234,6 +375,51 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 placeholder="Explain why this tax override is necessary..."
               />
             </Form.Item>
+
+            {/* Impact Analysis */}
+            {impactAnalysis && (
+              <Card size="small" style={{ marginBottom: 16 }}>
+                <Title level={5} style={{ margin: 0, marginBottom: 8 }}>Impact Analysis</Title>
+                <Row gutter={16}>
+                  <Col span={8}>
+                    <Statistic
+                      title="Amount Change"
+                      value={impactAnalysis.amountDiff}
+                      precision={2}
+                      prefix="€"
+                      valueStyle={{
+                        color: impactAnalysis.amountDiff >= 0 ? '#cf1322' : '#389e0d',
+                        fontSize: '14px'
+                      }}
+                    />
+                  </Col>
+                  <Col span={8}>
+                    <Statistic
+                      title="Rate Change"
+                      value={impactAnalysis.rateDiff * 100}
+                      precision={2}
+                      suffix="%"
+                      valueStyle={{
+                        color: impactAnalysis.rateDiff >= 0 ? '#cf1322' : '#389e0d',
+                        fontSize: '14px'
+                      }}
+                    />
+                  </Col>
+                  <Col span={8}>
+                    <Statistic
+                      title="% Change"
+                      value={impactAnalysis.percentageChange}
+                      precision={1}
+                      suffix="%"
+                      valueStyle={{
+                        color: Math.abs(impactAnalysis.percentageChange) > 10 ? '#cf1322' : '#389e0d',
+                        fontSize: '14px'
+                      }}
+                    />
+                  </Col>
+                </Row>
+              </Card>
+            )}
 
             <Divider />
 
