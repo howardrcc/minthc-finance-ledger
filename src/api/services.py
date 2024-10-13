@@ -1,0 +1,520 @@
+"""
+API Services - Business logic layer for the enhanced API
+Handles tax overrides, period-based filtering, and advanced queries
+"""
+import sys
+from pathlib import Path
+from typing import List, Dict, Any, Optional, Tuple
+import pandas as pd
+from datetime import datetime, date
+from decimal import Decimal
+
+# Add src to path
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from storage.duckdb_manager import DuckDBManager
+from api.models import (
+    TransactionFilters, PaginationParams, TransactionResponse,
+    TaxOverrideRequest, TaxOverrideResponse, TaxSummaryResponse,
+    BulkUpdateRequest, PeriodComparisonResponse
+)
+
+
+class TaxOverrideService:
+    """Service for managing tax overrides"""
+
+    def __init__(self, db_manager: DuckDBManager):
+        self.db = db_manager
+
+    def create_override(self, transaction_id: int, override_data: TaxOverrideRequest) -> TaxOverrideResponse:
+        """Create or update a tax override for a transaction"""
+        conn = self.db.connect()
+
+        # Check if override already exists
+        existing = conn.execute(
+            "SELECT id FROM tax_overrides WHERE transaction_id = ?",
+            [transaction_id]
+        ).fetchone()
+
+        if existing:
+            # Update existing override
+            # First, log the change if we're updating amounts
+            old_override = conn.execute(
+                "SELECT override_amount, override_rate FROM tax_overrides WHERE transaction_id = ?",
+                [transaction_id]
+            ).fetchone()
+
+            if old_override and (old_override[0] != override_data.override_amount or
+                               old_override[1] != override_data.override_rate):
+                # Log the change
+                conn.execute("""
+                    INSERT INTO tax_override_log
+                    (transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, [
+                    transaction_id, old_override[0], override_data.override_amount,
+                    old_override[1], override_data.override_rate,
+                    override_data.created_by, override_data.override_reason
+                ])
+
+            # Update the override
+            conn.execute("""
+                UPDATE tax_overrides
+                SET override_amount = ?, override_rate = ?, override_reason = ?,
+                    created_by = ?, created_at = CURRENT_TIMESTAMP
+                WHERE transaction_id = ?
+            """, [
+                override_data.override_amount, override_data.override_rate,
+                override_data.override_reason, override_data.created_by, transaction_id
+            ])
+
+            override_id = existing[0]
+        else:
+            # Create new override
+            result = conn.execute("""
+                INSERT INTO tax_overrides
+                (transaction_id, override_amount, override_rate, override_reason, created_by)
+                VALUES (?, ?, ?, ?, ?)
+                RETURNING id
+            """, [
+                transaction_id, override_data.override_amount, override_data.override_rate,
+                override_data.override_reason, override_data.created_by
+            ]).fetchone()
+
+            override_id = result[0]
+
+        # Return the created/updated override
+        return self.get_override(override_id)
+
+    def get_override(self, override_id: int) -> Optional[TaxOverrideResponse]:
+        """Get a tax override by ID"""
+        conn = self.db.connect()
+
+        result = conn.execute("""
+            SELECT id, transaction_id, override_amount, override_rate,
+                   override_reason, created_by, created_at
+            FROM tax_overrides WHERE id = ?
+        """, [override_id]).fetchone()
+
+        if result:
+            return TaxOverrideResponse(
+                id=result[0],
+                transaction_id=result[1],
+                override_amount=result[2],
+                override_rate=result[3],
+                override_reason=result[4],
+                created_by=result[5],
+                created_at=result[6]
+            )
+        return None
+
+    def delete_override(self, transaction_id: int, deleted_by: str) -> bool:
+        """Delete a tax override for a transaction"""
+        conn = self.db.connect()
+
+        # Log the deletion
+        old_override = conn.execute(
+            "SELECT override_amount, override_rate FROM tax_overrides WHERE transaction_id = ?",
+            [transaction_id]
+        ).fetchone()
+
+        if old_override:
+            conn.execute("""
+                INSERT INTO tax_override_log
+                (transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
+                VALUES (?, ?, NULL, ?, NULL, ?, 'Override deleted')
+            """, [
+                transaction_id, old_override[0], old_override[1], deleted_by
+            ])
+
+        # Delete the override
+        result = conn.execute(
+            "DELETE FROM tax_overrides WHERE transaction_id = ?",
+            [transaction_id]
+        )
+
+        return result.rowcount > 0
+
+
+class TransactionService:
+    """Service for enhanced transaction queries with period-based filtering"""
+
+    def __init__(self, db_manager: DuckDBManager):
+        self.db = db_manager
+
+    def build_where_clause(self, filters: TransactionFilters) -> Tuple[str, List]:
+        """Build WHERE clause and parameters from filters"""
+        conditions = ["1=1"]  # Base condition
+        params = []
+
+        # Financial period filters (primary)
+        if filters.tax_year:
+            year_placeholders = ','.join(['?' for _ in filters.tax_year])
+            conditions.append(f"tax_year IN ({year_placeholders})")
+            params.extend(filters.tax_year)
+
+        if filters.tax_quarter:
+            quarter_placeholders = ','.join(['?' for _ in filters.tax_quarter])
+            conditions.append(f"tax_period IN ({quarter_placeholders})")
+            params.extend(filters.tax_quarter)
+
+        if filters.tax_period:
+            conditions.append("tax_period = ?")
+            params.append(filters.tax_period)
+
+        if filters.date_from:
+            conditions.append("boekings_datum >= ?")
+            params.append(filters.date_from)
+
+        if filters.date_to:
+            conditions.append("boekings_datum <= ?")
+            params.append(filters.date_to)
+
+        # Text search
+        if filters.search_query and filters.search_fields:
+            search_conditions = []
+            for field in filters.search_fields:
+                search_conditions.append(f"{field} ILIKE ?")
+                params.append(f"%{filters.search_query}%")
+            conditions.append(f"({' OR '.join(search_conditions)})")
+
+        # Faceted filters
+        if filters.categories:
+            cat_placeholders = ','.join(['?' for _ in filters.categories])
+            conditions.append(f"category IN ({cat_placeholders})")
+            params.extend(filters.categories)
+
+        if filters.counterparties:
+            cp_placeholders = ','.join(['?' for _ in filters.counterparties])
+            conditions.append(f"naam_rekening IN ({cp_placeholders})")
+            params.extend(filters.counterparties)
+
+        if filters.review_status:
+            rs_placeholders = ','.join(['?' for _ in filters.review_status])
+            conditions.append(f"review_status IN ({rs_placeholders})")
+            params.extend(filters.review_status)
+
+        if filters.tax_status:
+            ts_placeholders = ','.join(['?' for _ in filters.tax_status])
+            conditions.append(f"tax_source IN ({ts_placeholders})")
+            params.extend(filters.tax_status)
+
+        # Amount filters
+        if filters.amount_min is not None:
+            conditions.append("ABS(bedrag) >= ?")
+            params.append(float(filters.amount_min))
+
+        if filters.amount_max is not None:
+            conditions.append("ABS(bedrag) <= ?")
+            params.append(float(filters.amount_max))
+
+        # Tax-specific filters
+        if filters.tax_deductible is not None:
+            conditions.append("vat_deductible = ?")
+            params.append(filters.tax_deductible)
+
+        if filters.has_override is not None:
+            if filters.has_override:
+                conditions.append("tax_source = 'manual_override'")
+            else:
+                conditions.append("tax_source = 'calculated'")
+
+        if filters.confidence_min is not None:
+            conditions.append("confidence >= ?")
+            params.append(filters.confidence_min)
+
+        if filters.confidence_max is not None:
+            conditions.append("confidence <= ?")
+            params.append(filters.confidence_max)
+
+        return " AND ".join(conditions), params
+
+    def get_transactions(self, filters: TransactionFilters, pagination: PaginationParams) -> Tuple[List[Dict], Dict]:
+        """Get paginated transactions with advanced filtering"""
+        conn = self.db.connect()
+
+        # Build query
+        where_clause, params = self.build_where_clause(filters)
+
+        # Get total count
+        count_query = f"SELECT COUNT(*) FROM vw_tax_reporting WHERE {where_clause}"
+        total_count = conn.execute(count_query, params).fetchone()[0]
+
+        # Get paginated data
+        data_query = f"""
+            SELECT * FROM vw_tax_reporting
+            WHERE {where_clause}
+            ORDER BY boekings_datum DESC, id DESC
+            LIMIT ? OFFSET ?
+        """
+
+        # Directly get raw data without pandas DataFrame
+        result = conn.execute(data_query, params + [pagination.per_page, pagination.offset]).fetchall()
+
+        if result:
+            columns = [desc[0] for desc in conn.description]
+            transactions = [dict(zip(columns, row)) for row in result]
+        else:
+            transactions = []
+
+        # Clean and enrich transaction data
+        # transactions = self._clean_transaction_data(transactions)  # Temporarily disabled
+
+        # Build pagination metadata
+        total_pages = (total_count + pagination.per_page - 1) // pagination.per_page
+        pagination_meta = {
+            'total': total_count,
+            'pages': total_pages,
+            'current_page': pagination.page,
+            'per_page': pagination.per_page,
+            'has_next': pagination.page < total_pages,
+            'has_prev': pagination.page > 1
+        }
+
+        return transactions, pagination_meta
+
+    def _clean_transaction_data(self, transactions: List[Dict]) -> List[Dict]:
+        """Clean and enrich transaction data for API response"""
+        import math
+        from datetime import datetime, date
+
+        cleaned_transactions = []
+
+        for tx in transactions:
+            # Handle NaN values by replacing with None or appropriate defaults
+            for key, value in tx.items():
+                if isinstance(value, float) and math.isnan(value):
+                    tx[key] = None
+
+            # Add missing fields that the API expects
+            tx['risk_level'] = self._calculate_risk_level(tx)
+            tx['days_in_queue'] = self._calculate_days_in_queue(tx)
+            tx['urgency_score'] = self._calculate_urgency_score(tx)
+
+            # Ensure decimal fields are properly handled
+            if tx.get('manual_tax_amount') is None:
+                tx['manual_tax_amount'] = 0.0
+            if tx.get('manual_tax_rate') is None:
+                tx['manual_tax_rate'] = 0.0
+
+            # Ensure integer fields are properly converted
+            integer_fields = ['tax_year', 'tax_quarter', 'tax_month', 'review_priority']
+            for field in integer_fields:
+                if tx.get(field) is not None:
+                    tx[field] = int(float(tx[field]))
+
+            cleaned_transactions.append(tx)
+
+        return cleaned_transactions
+
+    def _calculate_risk_level(self, tx: Dict) -> str:
+        """Calculate risk level for a transaction"""
+        amount = abs(float(tx.get('bedrag', 0)))
+        confidence = float(tx.get('confidence', 1.0)) if tx.get('confidence') is not None else 1.0
+        review_priority = tx.get('review_priority', 5)
+
+        if amount > 5000:
+            return 'HIGH'
+        elif confidence < 0.7:
+            return 'MEDIUM'
+        elif tx.get('review_flags') and str(tx.get('review_flags')).strip():
+            return 'MEDIUM'
+        elif review_priority and review_priority <= 2:
+            return 'HIGH'
+        else:
+            return 'LOW'
+
+    def _calculate_days_in_queue(self, tx: Dict) -> int:
+        """Calculate days in review queue"""
+        from datetime import datetime, date
+
+        booking_date = tx.get('boekings_datum')
+        if isinstance(booking_date, str):
+            booking_date = datetime.strptime(booking_date, '%Y-%m-%d').date()
+        elif isinstance(booking_date, datetime):
+            booking_date = booking_date.date()
+
+        if booking_date:
+            today = date.today()
+            return (today - booking_date).days
+        return 0
+
+    def _calculate_urgency_score(self, tx: Dict) -> int:
+        """Calculate urgency score (lower = more urgent)"""
+        amount = abs(float(tx.get('bedrag', 0)))
+        confidence = float(tx.get('confidence', 1.0)) if tx.get('confidence') is not None else 1.0
+        review_priority = tx.get('review_priority', 5) or 5
+
+        score = review_priority * 10
+
+        # Amount factor
+        if amount > 5000:
+            score += 0
+        elif amount > 1000:
+            score += 5
+        else:
+            score += 10
+
+        # Confidence factor
+        if confidence < 0.5:
+            score += 0
+        elif confidence < 0.7:
+            score += 5
+        else:
+            score += 10
+
+        return int(score)
+
+    def get_by_period(self, period: str, pagination: PaginationParams) -> Tuple[List[Dict], Dict]:
+        """Get transactions for a specific tax period (e.g., '2024-Q3')"""
+        filters = TransactionFilters(tax_period=period)
+        return self.get_transactions(filters, pagination)
+
+    def get_aggregations(self, filters: TransactionFilters) -> Dict[str, Any]:
+        """Get aggregated data for the current filter set"""
+        conn = self.db.connect()
+        where_clause, params = self.build_where_clause(filters)
+
+        agg_query = f"""
+            SELECT
+                COUNT(*) as total_transactions,
+                SUM(final_tax_amount) as total_tax,
+                SUM(ABS(bedrag)) as total_amount,
+                AVG(confidence) as avg_confidence,
+                COUNT(CASE WHEN tax_source = 'manual_override' THEN 1 END) as override_count,
+                COUNT(CASE WHEN review_status = 'pending' THEN 1 END) as pending_count
+            FROM vw_tax_reporting
+            WHERE {where_clause}
+        """
+
+        result = conn.execute(agg_query, params).fetchone()
+
+        return {
+            'total_transactions': result[0] or 0,
+            'total_tax': float(result[1] or 0),
+            'total_amount': float(result[2] or 0),
+            'avg_confidence': float(result[3] or 0),
+            'override_count': result[4] or 0,
+            'pending_count': result[5] or 0,
+            'effective_tax_rate': (float(result[1] or 0) / float(result[2] or 1)) * 100 if result[2] else 0
+        }
+
+
+class ReportingService:
+    """Service for tax reporting and analytics"""
+
+    def __init__(self, db_manager: DuckDBManager):
+        self.db = db_manager
+
+    def get_tax_summary_by_period(self, year: Optional[int] = None, quarter: Optional[int] = None) -> List[TaxSummaryResponse]:
+        """Get tax summary data by period"""
+        conn = self.db.connect()
+
+        query = "SELECT * FROM vw_tax_summary WHERE 1=1"
+        params = []
+
+        if year:
+            query += " AND tax_year = ?"
+            params.append(year)
+
+        if quarter:
+            query += " AND tax_quarter = ?"
+            params.append(quarter)
+
+        query += " ORDER BY tax_year DESC, tax_quarter DESC"
+
+        df = conn.execute(query, params).df()
+
+        return [
+            TaxSummaryResponse(**row)
+            for row in df.to_dict('records')
+        ] if not df.empty else []
+
+    def get_period_comparison(self, period: str) -> PeriodComparisonResponse:
+        """Get period-over-period comparison for a specific tax period"""
+        # Parse period (e.g., '2024-Q3')
+        year, quarter = period.split('-Q')
+        year, quarter = int(year), int(quarter)
+
+        # Get current period data
+        current = self.get_tax_summary_by_period(year, quarter)
+        current_data = current[0] if current else None
+
+        # Get previous period
+        prev_quarter = quarter - 1 if quarter > 1 else 4
+        prev_year = year if quarter > 1 else year - 1
+        previous = self.get_tax_summary_by_period(prev_year, prev_quarter)
+        previous_data = previous[0] if previous else None
+
+        # Get same period last year
+        last_year = self.get_tax_summary_by_period(year - 1, quarter)
+        last_year_data = last_year[0] if last_year else None
+
+        # Calculate changes
+        period_change = None
+        year_change = None
+
+        if current_data and previous_data and previous_data.total_tax > 0:
+            period_change = ((current_data.total_tax - previous_data.total_tax) / previous_data.total_tax) * 100
+
+        if current_data and last_year_data and last_year_data.total_tax > 0:
+            year_change = ((current_data.total_tax - last_year_data.total_tax) / last_year_data.total_tax) * 100
+
+        return PeriodComparisonResponse(
+            current_period=current_data,
+            previous_period=previous_data,
+            same_period_last_year=last_year_data,
+            period_over_period_change=period_change,
+            year_over_year_change=year_change
+        )
+
+
+class BulkOperationService:
+    """Service for bulk operations on transactions"""
+
+    def __init__(self, db_manager: DuckDBManager, tax_service: TaxOverrideService):
+        self.db = db_manager
+        self.tax_service = tax_service
+
+    def bulk_update(self, request: BulkUpdateRequest) -> Dict[str, Any]:
+        """Perform bulk operations on multiple transactions"""
+        conn = self.db.connect()
+        results = {
+            'success_count': 0,
+            'error_count': 0,
+            'errors': []
+        }
+
+        for transaction_id in request.transaction_ids:
+            try:
+                if request.action == 'update_tax' and request.tax_override:
+                    # Bulk tax override
+                    self.tax_service.create_override(transaction_id, request.tax_override)
+
+                elif request.action in ['approve', 'reject', 'flag']:
+                    # Bulk review status update
+                    new_status = {
+                        'approve': 'approved',
+                        'reject': 'rejected',
+                        'flag': 'flagged'
+                    }[request.action]
+
+                    conn.execute("""
+                        UPDATE asn_transactie
+                        SET review_status = ?,
+                            reviewed_by = ?,
+                            reviewed_at = CURRENT_TIMESTAMP,
+                            review_notes = ?
+                        WHERE id = ? AND is_current = TRUE
+                    """, [new_status, request.updated_by, request.review_notes, transaction_id])
+
+                results['success_count'] += 1
+
+            except Exception as e:
+                results['error_count'] += 1
+                results['errors'].append({
+                    'transaction_id': transaction_id,
+                    'error': str(e)
+                })
+
+        return results
