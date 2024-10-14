@@ -78,20 +78,15 @@ class ConfigManager:
     
     def _resolve_paths(self):
         """Resolve platform-specific paths."""
-        system = platform.system().lower()
-        
-        if system == 'windows':
-            path_config = self._config['paths']['windows']
-        elif system in ['linux', 'darwin']:
-            path_config = self._config['paths']['linux']
-            # Replace {user} placeholder
-            user = os.getenv('USER', 'user')
-            for key, value in path_config.items():
-                if isinstance(value, str) and '{user}' in value:
-                    path_config[key] = value.format(user=user)
-        else:
-            path_config = self._config['paths']['portable']
-        
+        # Use portable paths as default (relative to project root)
+        project_root = self._find_project_root()
+        path_config = self._config['paths']['portable'].copy()
+
+        # Resolve relative paths to absolute paths
+        for key, value in path_config.items():
+            if isinstance(value, str) and value.startswith('./'):
+                path_config[key] = str(project_root / value[2:])
+
         # Update the main paths section with resolved paths
         self._config['paths']['resolved'] = path_config
         

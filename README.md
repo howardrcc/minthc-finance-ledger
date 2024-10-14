@@ -90,6 +90,12 @@ The project uses separate environments for backend and frontend:
 
 ### Backend (Python)
 
+**Create virtual environment:**
+
+```bash
+python3 -m venv venv
+```
+
 **Virtual environment activation:**
 
 ```bash
