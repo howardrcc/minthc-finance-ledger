@@ -2,7 +2,7 @@
 -- Creates tables for manual tax overrides and change tracking
 
 -- Simple tax overrides table (clean separation from transaction data)
-CREATE TABLE tax_overrides (
+CREATE TABLE IF NOT EXISTS tax_overrides (
     id INTEGER PRIMARY KEY,
     transaction_id INTEGER,
 
@@ -20,7 +20,7 @@ CREATE TABLE tax_overrides (
 );
 
 -- Optional lightweight change log for compliance
-CREATE TABLE tax_override_log (
+CREATE TABLE IF NOT EXISTS tax_override_log (
     id INTEGER PRIMARY KEY,
     transaction_id INTEGER,
     old_amount DECIMAL(10,2),

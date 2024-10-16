@@ -436,7 +436,7 @@ class DuckDBManager:
 
         # Ensure schema is initialized
         try:
-            self._initialize_schema()
+            self.initialize_schema()
         except Exception as e:
             self.logger.warning(f"Schema initialization had issues, continuing anyway: {e}")
 

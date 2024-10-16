@@ -93,7 +93,7 @@ SELECT
     tax_quarter,
 
     -- Month identifier
-    TO_CHAR(boekings_datum, 'YYYY-MM') as tax_month_period,
+    STRFTIME(boekings_datum, '%Y-%m') as tax_month_period,
 
     COUNT(*) as transaction_count,
     SUM(final_tax_amount) as total_tax,
@@ -101,7 +101,7 @@ SELECT
     AVG(confidence) as avg_confidence
 
 FROM vw_tax_reporting
-GROUP BY tax_year, tax_month, tax_quarter, TO_CHAR(boekings_datum, 'YYYY-MM')
+GROUP BY tax_year, tax_month, tax_quarter, STRFTIME(boekings_datum, '%Y-%m')
 ORDER BY tax_year DESC, tax_month DESC;
 
 -- Year-over-year comparison view

@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { BrowserRouter } from 'react-router-dom';
 import { ConfigProvider } from 'antd';
-import App from './App';
+// import App from './App';
+import App from './TestApp';
 import './index.css';
 
 const queryClient = new QueryClient({
