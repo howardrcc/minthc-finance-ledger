@@ -20,7 +20,7 @@ import {
 import {
   SaveOutlined,
   CalculatorOutlined,
-  BulkOutlined,
+  EditTwoTone,
   ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import { useCreateTaxOverride } from '@/hooks/useTransactions';
@@ -202,7 +202,7 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
     <Modal
       title={
         <Space>
-          <BulkOutlined />
+          <EditTwoTone />
           Bulk Tax Override ({selectedTransactions.length} transactions)
         </Space>
       }

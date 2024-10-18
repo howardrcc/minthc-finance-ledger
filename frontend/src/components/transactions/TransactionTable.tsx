@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table, Tag, Typography, Button, Space, Tooltip, Checkbox, Progress, Badge } from 'antd';
-import { EyeOutlined, EditOutlined, HistoryOutlined, BulkOutlined } from '@ant-design/icons';
+import { EyeOutlined, EditOutlined, HistoryOutlined, EditTwoTone } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useTransactionStore } from '@/stores/transactionStore';
@@ -278,7 +278,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
           <Space>
             <Text strong>{selectedTransactions.length} transaction(s) selected</Text>
             <Button
-              icon={<BulkOutlined />}
+              icon={<EditTwoTone />}
               onClick={handleBulkEdit}
               type="primary"
               size="small"
