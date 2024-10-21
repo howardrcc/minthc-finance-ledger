@@ -39,7 +39,7 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:5173"],  # React dev servers
+    allow_origins=["http://localhost:3000", "http://localhost:3001", "http://localhost:5173"],  # React dev servers
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -373,6 +373,18 @@ async def get_filter_fields(services: Dict = Depends(get_services)):
 
     except Exception as e:
         logger.error(f"Filter fields error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Database stats endpoint
+@app.get("/api/v1/stats/database")
+async def get_database_stats(services: Dict = Depends(get_services)):
+    """Get comprehensive database statistics"""
+    try:
+        stats = services['db'].get_database_stats()
+        return stats
+    except Exception as e:
+        logger.error(f"Database stats error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

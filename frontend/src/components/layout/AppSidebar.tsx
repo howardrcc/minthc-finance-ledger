@@ -9,6 +9,7 @@ import {
   RobotOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  BugOutlined,
 } from '@ant-design/icons';
 
 const { Sider } = Layout;
@@ -38,6 +39,11 @@ const menuItems = [
     key: '/settings',
     icon: <SettingOutlined />,
     label: 'Settings',
+  },
+  {
+    key: '/debug',
+    icon: <BugOutlined />,
+    label: 'Debug',
   },
 ];
 

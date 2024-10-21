@@ -8,6 +8,7 @@ import Transactions from './pages/Transactions';
 import Analytics from './pages/Analytics';
 import Rules from './pages/Rules';
 import Settings from './pages/Settings';
+import Debug from './pages/Debug';
 
 const { Content } = Layout;
 
@@ -25,6 +26,7 @@ function App() {
             <Route path="/analytics" element={<Analytics />} />
             <Route path="/rules" element={<Rules />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/debug" element={<Debug />} />
           </Routes>
         </Content>
       </Layout>
