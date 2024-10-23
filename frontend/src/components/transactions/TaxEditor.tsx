@@ -69,8 +69,8 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
       });
 
       // Calculate initial amount based on current rate
-      const rate = transaction.manual_tax_rate || transaction.calculated_tax_rate;
-      const amount = Math.abs(transaction.bedrag) * rate;
+      const rate = Number(transaction.manual_tax_rate || transaction.calculated_tax_rate);
+      const amount = Math.abs(Number(transaction.bedrag)) * rate;
       setCalculatedAmount(amount);
     }
   }, [transaction, visible, form]);
@@ -97,8 +97,8 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
   const calculateImpact = (newAmount: number, newRate: number) => {
     if (!transaction) return;
 
-    const originalAmount = transaction.final_tax_amount;
-    const originalRate = transaction.final_tax_rate;
+    const originalAmount = Number(transaction.final_tax_amount);
+    const originalRate = Number(transaction.final_tax_rate);
 
     const amountDiff = newAmount - originalAmount;
     const rateDiff = newRate - originalRate;
@@ -109,7 +109,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
   const handleRateChange = (rate: number | null) => {
     if (rate !== null && transaction) {
-      const amount = Math.abs(transaction.bedrag) * (rate / 100);
+      const amount = Math.abs(Number(transaction.bedrag)) * (rate / 100);
       setCalculatedAmount(amount);
       form.setFieldValue('override_amount', amount);
       calculateImpact(amount, rate / 100);
@@ -118,7 +118,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
   const handleAmountChange = (amount: number | null) => {
     if (amount !== null && transaction) {
-      const rate = (amount / Math.abs(transaction.bedrag)) * 100;
+      const rate = (amount / Math.abs(Number(transaction.bedrag))) * 100;
       form.setFieldValue('override_rate', rate);
       calculateImpact(amount, rate / 100);
     }
@@ -199,7 +199,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                   </div>
                   <div>
                     <Text strong>Amount: </Text>
-                    <Text>{formatCurrency(transaction.bedrag)}</Text>
+                    <Text>{formatCurrency(Number(transaction.bedrag))}</Text>
                   </div>
                 </Space>
               </Col>
@@ -368,11 +368,17 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
             <Form.Item
               name="override_reason"
               label="Reason for Override"
-              rules={[{ required: true, message: 'Please provide a reason for the override' }]}
+              rules={[
+                { required: true, message: 'Please provide a reason for the override' },
+                { min: 10, message: 'Reason must be at least 10 characters' },
+                { max: 500, message: 'Reason must not exceed 500 characters' }
+              ]}
             >
               <TextArea
                 rows={3}
-                placeholder="Explain why this tax override is necessary..."
+                placeholder="Explain why this tax override is necessary (minimum 10 characters)..."
+                showCount
+                maxLength={500}
               />
             </Form.Item>
 

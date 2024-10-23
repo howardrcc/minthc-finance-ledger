@@ -47,12 +47,13 @@ class TaxOverrideService:
             if old_override and (old_override[0] != override_data.override_amount or
                                old_override[1] != override_data.override_rate):
                 # Log the change
+                log_id = conn.execute("SELECT nextval('seq_tax_override_log_id')").fetchone()[0]
                 conn.execute("""
                     INSERT INTO tax_override_log
-                    (transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (id, transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, [
-                    transaction_id, old_override[0], override_data.override_amount,
+                    log_id, transaction_id, old_override[0], override_data.override_amount,
                     old_override[1], override_data.override_rate,
                     override_data.created_by, override_data.override_reason
                 ])
@@ -70,18 +71,19 @@ class TaxOverrideService:
 
             override_id = existing[0]
         else:
-            # Create new override
-            result = conn.execute("""
-                INSERT INTO tax_overrides
-                (transaction_id, override_amount, override_rate, override_reason, created_by)
-                VALUES (?, ?, ?, ?, ?)
-                RETURNING id
-            """, [
-                transaction_id, override_data.override_amount, override_data.override_rate,
-                override_data.override_reason, override_data.created_by
-            ]).fetchone()
+            # Create new override - get next sequence value
+            next_id = conn.execute("SELECT nextval('seq_tax_override_id')").fetchone()[0]
 
-            override_id = result[0]
+            conn.execute("""
+                INSERT INTO tax_overrides
+                (id, transaction_id, override_amount, override_rate, override_reason, created_by)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, [
+                next_id, transaction_id, override_data.override_amount, override_data.override_rate,
+                override_data.override_reason, override_data.created_by
+            ])
+
+            override_id = next_id
 
         # Return the created/updated override
         return self.get_override(override_id)
@@ -119,12 +121,13 @@ class TaxOverrideService:
         ).fetchone()
 
         if old_override:
+            log_id = conn.execute("SELECT nextval('seq_tax_override_log_id')").fetchone()[0]
             conn.execute("""
                 INSERT INTO tax_override_log
-                (transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
-                VALUES (?, ?, NULL, ?, NULL, ?, 'Override deleted')
+                (id, transaction_id, old_amount, new_amount, old_rate, new_rate, changed_by, change_reason)
+                VALUES (?, ?, ?, NULL, ?, NULL, ?, 'Override deleted')
             """, [
-                transaction_id, old_override[0], old_override[1], deleted_by
+                log_id, transaction_id, old_override[0], old_override[1], deleted_by
             ])
 
         # Delete the override

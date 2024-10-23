@@ -1,9 +1,13 @@
 -- Migration 002: Tax Override System
 -- Creates tables for manual tax overrides and change tracking
 
+-- Sequences for auto-increment IDs
+CREATE SEQUENCE IF NOT EXISTS seq_tax_override_id START 1;
+CREATE SEQUENCE IF NOT EXISTS seq_tax_override_log_id START 1;
+
 -- Simple tax overrides table (clean separation from transaction data)
 CREATE TABLE IF NOT EXISTS tax_overrides (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY DEFAULT nextval('seq_tax_override_id'),
     transaction_id INTEGER,
 
     -- Override values
@@ -21,7 +25,7 @@ CREATE TABLE IF NOT EXISTS tax_overrides (
 
 -- Optional lightweight change log for compliance
 CREATE TABLE IF NOT EXISTS tax_override_log (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY DEFAULT nextval('seq_tax_override_log_id'),
     transaction_id INTEGER,
     old_amount DECIMAL(10,2),
     new_amount DECIMAL(10,2),

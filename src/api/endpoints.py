@@ -246,8 +246,8 @@ async def get_transaction_history(
 # Tax override endpoints
 @app.post("/api/v1/transactions/{transaction_id}/tax-override", response_model=TaxOverrideResponse)
 async def create_tax_override(
-    transaction_id: int = PathParam(..., description="Transaction ID"),
-    override_data: TaxOverrideRequest = None,
+    transaction_id: int,
+    override_data: TaxOverrideRequest,
     services: Dict = Depends(get_services)
 ):
     """Create or update tax override for a transaction"""

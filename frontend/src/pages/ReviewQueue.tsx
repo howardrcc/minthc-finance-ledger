@@ -61,15 +61,15 @@ const ReviewQueue: React.FC = () => {
       content: (
         <div>
           <p><strong>Date:</strong> {new Date(transaction.boekings_datum).toLocaleDateString()}</p>
-          <p><strong>Amount:</strong> €{transaction.bedrag.toFixed(2)}</p>
+          <p><strong>Amount:</strong> €{Number(transaction.bedrag).toFixed(2)}</p>
           <p><strong>Description:</strong> {transaction.omschrijving}</p>
           <p><strong>Counterparty:</strong> {transaction.naam_rekening}</p>
           <p><strong>Category:</strong> {transaction.category || 'Uncategorized'}</p>
-          <p><strong>Tax Amount:</strong> €{transaction.final_tax_amount.toFixed(2)}</p>
-          <p><strong>Tax Rate:</strong> {(transaction.final_tax_rate * 100).toFixed(2)}%</p>
+          <p><strong>Tax Amount:</strong> €{Number(transaction.final_tax_amount).toFixed(2)}</p>
+          <p><strong>Tax Rate:</strong> {(Number(transaction.final_tax_rate) * 100).toFixed(2)}%</p>
           <p><strong>Tax Source:</strong> {transaction.tax_source}</p>
           <p><strong>Review Status:</strong> {transaction.review_status}</p>
-          <p><strong>Confidence:</strong> {(transaction.confidence * 100).toFixed(0)}%</p>
+          <p><strong>Confidence:</strong> {(Number(transaction.confidence) * 100).toFixed(0)}%</p>
         </div>
       ),
     });
