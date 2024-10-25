@@ -243,11 +243,17 @@ class TransactionService:
         count_query = f"SELECT COUNT(*) FROM vw_tax_reporting WHERE {where_clause}"
         total_count = conn.execute(count_query, params).fetchone()[0]
 
+        # Build ORDER BY clause
+        order_by = "boekings_datum DESC, id DESC"  # default
+        if pagination.sort_by:
+            sort_direction = "ASC" if pagination.sort_order == "asc" else "DESC"
+            order_by = f"{pagination.sort_by} {sort_direction}, id DESC"
+
         # Get paginated data
         data_query = f"""
             SELECT * FROM vw_tax_reporting
             WHERE {where_clause}
-            ORDER BY boekings_datum DESC, id DESC
+            ORDER BY {order_by}
             LIMIT ? OFFSET ?
         """
 

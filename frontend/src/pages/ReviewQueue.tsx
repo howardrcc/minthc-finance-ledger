@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout } from 'antd';
 import { useReviewQueue } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
@@ -25,10 +25,10 @@ const ReviewQueue: React.FC = () => {
   const [taxEditorVisible, setTaxEditorVisible] = useState(false);
 
   // Override filters for review queue (only pending/flagged/reviewing)
-  const reviewFilters = {
+  const reviewFilters = useMemo(() => ({
     ...filters,
     review_status: ['pending', 'flagged', 'reviewing'],
-  };
+  }), [filters]);
 
   const {
     data: response,
@@ -83,6 +83,10 @@ const ReviewQueue: React.FC = () => {
   const handleFiltersChange = (newFilters: TransactionFilters) => {
     // Reset pagination when filters change
     setPagination((prev) => ({ ...prev, page: 1 }));
+  };
+
+  const handleSortChange = (sortBy: string, sortOrder: 'asc' | 'desc') => {
+    setPagination((prev) => ({ ...prev, sort_by: sortBy, sort_order: sortOrder, page: 1 }));
   };
 
   return (
@@ -141,7 +145,10 @@ const ReviewQueue: React.FC = () => {
               transactions={response?.data || []}
               loading={isLoading}
               pagination={response?.pagination}
+              sortBy={pagination.sort_by}
+              sortOrder={pagination.sort_order}
               onPageChange={handlePageChange}
+              onSortChange={handleSortChange}
               onViewDetails={handleViewDetails}
               onEditTax={handleEditTax}
               onViewHistory={handleViewHistory}

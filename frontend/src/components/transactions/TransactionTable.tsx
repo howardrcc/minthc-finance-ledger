@@ -14,7 +14,10 @@ interface TransactionTableProps {
   transactions: Transaction[];
   loading?: boolean;
   pagination?: PaginationMeta;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
   onPageChange?: (page: number, pageSize: number) => void;
+  onSortChange?: (sortBy: string, sortOrder: 'asc' | 'desc') => void;
   onViewDetails?: (transaction: Transaction) => void;
   onEditTax?: (transaction: Transaction) => void;
   onViewHistory?: (transaction: Transaction) => void;
@@ -25,7 +28,10 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   transactions,
   loading = false,
   pagination,
+  sortBy,
+  sortOrder,
   onPageChange,
+  onSortChange,
   onViewDetails,
   onEditTax,
   onViewHistory,
@@ -136,6 +142,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
       width: 120,
       render: (date: string) => dayjs(date).format('DD/MM/YYYY'),
       sorter: true,
+      sortOrder: sortBy === 'boekings_datum' ? (sortOrder === 'asc' ? 'ascend' : 'descend') : null,
     },
     {
       title: 'Description',
@@ -163,6 +170,8 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
           <Text style={{ maxWidth: 150 }}>{text}</Text>
         </Tooltip>
       ),
+      sorter: true,
+      sortOrder: sortBy === 'naam_rekening' ? (sortOrder === 'asc' ? 'ascend' : 'descend') : null,
     },
     {
       title: 'Amount',
@@ -176,6 +185,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
         </Text>
       ),
       sorter: true,
+      sortOrder: sortBy === 'bedrag' ? (sortOrder === 'asc' ? 'ascend' : 'descend') : null,
     },
     {
       title: 'Tax Amount',
@@ -324,6 +334,19 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
             }
           : undefined
       }
+      onChange={(_, __, sorter: any) => {
+        if (sorter && sorter.order && onSortChange) {
+          // Map column keys to backend field names
+          const fieldMap: Record<string, string> = {
+            'date': 'boekings_datum',
+            'counterparty': 'naam_rekening',
+            'amount': 'bedrag',
+          };
+          const sortBy = fieldMap[sorter.columnKey] || sorter.columnKey;
+          const sortOrder = sorter.order === 'ascend' ? 'asc' : 'desc';
+          onSortChange(sortBy, sortOrder);
+        }
+      }}
       size="small"
     />
 
