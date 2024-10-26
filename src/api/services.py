@@ -272,8 +272,8 @@ class TransactionService:
         # Build pagination metadata
         total_pages = (total_count + pagination.per_page - 1) // pagination.per_page
         pagination_meta = {
-            'total': total_count,
-            'pages': total_pages,
+            'total_items': total_count,
+            'total_pages': total_pages,
             'current_page': pagination.page,
             'per_page': pagination.per_page,
             'has_next': pagination.page < total_pages,
@@ -406,6 +406,28 @@ class TransactionService:
             'override_count': result[4] or 0,
             'pending_count': result[5] or 0,
             'effective_tax_rate': (float(result[1] or 0) / float(result[2] or 1)) * 100 if result[2] else 0
+        }
+
+    def approve_transaction(self, transaction_id: int, reviewed_by: str) -> Dict:
+        """Approve a transaction by updating its review status"""
+        conn = self.db.connect()
+
+        # Update the transaction review status
+        update_query = """
+            UPDATE asn_transactie
+            SET review_status = 'approved',
+                reviewed_by = ?,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """
+
+        conn.execute(update_query, [reviewed_by, transaction_id])
+
+        return {
+            'success': True,
+            'transaction_id': transaction_id,
+            'review_status': 'approved',
+            'reviewed_by': reviewed_by
         }
 
 

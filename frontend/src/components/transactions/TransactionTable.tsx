@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table, Tag, Typography, Button, Space, Tooltip, Checkbox, Progress, Badge } from 'antd';
-import { EyeOutlined, EditOutlined, HistoryOutlined, EditTwoTone } from '@ant-design/icons';
+import { EyeOutlined, EditOutlined, HistoryOutlined, EditTwoTone, CheckOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useTransactionStore } from '@/stores/transactionStore';
@@ -21,6 +21,7 @@ interface TransactionTableProps {
   onViewDetails?: (transaction: Transaction) => void;
   onEditTax?: (transaction: Transaction) => void;
   onViewHistory?: (transaction: Transaction) => void;
+  onApprove?: (transaction: Transaction) => void;
   showSelection?: boolean;
 }
 
@@ -35,6 +36,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   onViewDetails,
   onEditTax,
   onViewHistory,
+  onApprove,
   showSelection = false,
 }) => {
   const { selectedTransactions, toggleTransaction, setSelectedTransactions } = useTransactionStore();
@@ -248,24 +250,34 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
     {
       title: 'Actions',
       key: 'actions',
-      width: 120,
+      width: 160,
       fixed: 'right',
       render: (_: any, record: Transaction) => (
         <Space size="small">
-          <Tooltip title="View Details">
-            <Button
-              type="text"
-              size="small"
-              icon={<EyeOutlined />}
-              onClick={() => onViewDetails?.(record)}
-            />
-          </Tooltip>
+          {onApprove && record.review_status !== 'approved' && (
+            <Tooltip title="Approve">
+              <Button
+                type="primary"
+                size="small"
+                icon={<CheckOutlined />}
+                onClick={() => onApprove(record)}
+              />
+            </Tooltip>
+          )}
           <Tooltip title="Edit Tax">
             <Button
               type="text"
               size="small"
               icon={<EditOutlined />}
               onClick={() => onEditTax?.(record)}
+            />
+          </Tooltip>
+          <Tooltip title="View Details">
+            <Button
+              type="text"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => onViewDetails?.(record)}
             />
           </Tooltip>
           <Tooltip title="View History">

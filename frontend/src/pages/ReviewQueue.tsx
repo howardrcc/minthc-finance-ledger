@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout } from 'antd';
+import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message } from 'antd';
 import { useReviewQueue } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
 import { useUserStore } from '@/stores/userStore';
@@ -7,6 +7,7 @@ import TransactionTable from '@/components/transactions/TransactionTable';
 import TaxEditor from '@/components/transactions/TaxEditor';
 import FilterPanel from '@/components/common/FilterPanel';
 import type { Transaction, PaginationParams, TransactionFilters } from '@/types/api';
+import { transactionApi } from '@/lib/api';
 
 const { Sider, Content } = Layout;
 
@@ -89,6 +90,16 @@ const ReviewQueue: React.FC = () => {
     setPagination((prev) => ({ ...prev, sort_by: sortBy, sort_order: sortOrder, page: 1 }));
   };
 
+  const handleApprove = async (transaction: Transaction) => {
+    try {
+      await transactionApi.approveTransaction(transaction.id, 'User'); // TODO: Get actual user name
+      message.success(`Transaction approved successfully`);
+      refetch(); // Refresh the list
+    } catch (error) {
+      message.error(`Failed to approve transaction: ${error}`);
+    }
+  };
+
   return (
     <div>
       <Title level={2}>Tax Review Queue</Title>
@@ -152,6 +163,7 @@ const ReviewQueue: React.FC = () => {
               onViewDetails={handleViewDetails}
               onEditTax={handleEditTax}
               onViewHistory={handleViewHistory}
+              onApprove={handleApprove}
               showSelection={true}
             />
           </Card>
