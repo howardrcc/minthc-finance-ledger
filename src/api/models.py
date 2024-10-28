@@ -12,7 +12,7 @@ class TaxOverrideRequest(BaseModel):
     """Request model for creating/updating tax overrides"""
     override_amount: Optional[Decimal] = Field(None, description="Manual tax amount override")
     override_rate: Optional[Decimal] = Field(None, ge=0, le=1, description="Manual tax rate (0-1)")
-    override_reason: str = Field(..., min_length=10, max_length=500, description="Reason for override")
+    override_reason: Optional[str] = Field(None, max_length=500, description="Reason for override (optional)")
     created_by: str = Field(..., max_length=100, description="User making the override")
 
 

@@ -16,10 +16,7 @@ SELECT
     t.review_flags,
 
     -- Calculated tax (from business rules)
-    CASE
-        WHEN t.vat_deductible THEN ABS(t.bedrag) * COALESCE(t.vat_rate, 0.21)
-        ELSE 0
-    END as calculated_tax_amount,
+    ABS(t.bedrag) * COALESCE(t.vat_rate, 0.21) as calculated_tax_amount,
     COALESCE(t.vat_rate, 0.21) as calculated_tax_rate,
 
     -- Manual overrides (if any)
@@ -30,9 +27,7 @@ SELECT
     o.created_at as override_date,
 
     -- Final tax amounts (manual takes precedence)
-    COALESCE(o.override_amount,
-        CASE WHEN t.vat_deductible THEN ABS(t.bedrag) * COALESCE(t.vat_rate, 0.21) ELSE 0 END
-    ) as final_tax_amount,
+    COALESCE(o.override_amount, ABS(t.bedrag) * COALESCE(t.vat_rate, 0.21)) as final_tax_amount,
     COALESCE(o.override_rate, COALESCE(t.vat_rate, 0.21)) as final_tax_rate,
 
     -- Status indicators

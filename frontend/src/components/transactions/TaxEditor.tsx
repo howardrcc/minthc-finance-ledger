@@ -49,6 +49,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [calculatedAmount, setCalculatedAmount] = useState<number>(0);
+  const [currentRate, setCurrentRate] = useState<number>(0);
   const [impactAnalysis, setImpactAnalysis] = useState<{
     amountDiff: number;
     rateDiff: number;
@@ -62,16 +63,17 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
   useEffect(() => {
     if (transaction && visible) {
       // Set initial form values
+      const rate = (transaction.manual_tax_rate || transaction.calculated_tax_rate) * 100;
       form.setFieldsValue({
         override_amount: transaction.manual_tax_amount || transaction.calculated_tax_amount,
-        override_rate: transaction.manual_tax_rate || transaction.calculated_tax_rate,
+        override_rate: rate,
         override_reason: transaction.override_reason || '',
       });
 
       // Calculate initial amount based on current rate
-      const rate = Number(transaction.manual_tax_rate || transaction.calculated_tax_rate);
-      const amount = Math.abs(Number(transaction.bedrag)) * rate;
+      const amount = Math.abs(Number(transaction.bedrag)) * (rate / 100);
       setCalculatedAmount(amount);
+      setCurrentRate(rate);
     }
   }, [transaction, visible, form]);
 
@@ -111,7 +113,11 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
     if (rate !== null && transaction) {
       const amount = Math.abs(Number(transaction.bedrag)) * (rate / 100);
       setCalculatedAmount(amount);
-      form.setFieldValue('override_amount', amount);
+      setCurrentRate(rate);
+      form.setFieldsValue({
+        override_rate: rate,
+        override_amount: amount,
+      });
       calculateImpact(amount, rate / 100);
     }
   };
@@ -119,6 +125,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
   const handleAmountChange = (amount: number | null) => {
     if (amount !== null && transaction) {
       const rate = (amount / Math.abs(Number(transaction.bedrag))) * 100;
+      setCurrentRate(rate);
       form.setFieldValue('override_rate', rate);
       calculateImpact(amount, rate / 100);
     }
@@ -165,12 +172,14 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
   const handleReset = () => {
     if (transaction) {
+      const rate = transaction.calculated_tax_rate * 100;
       form.setFieldsValue({
         override_amount: transaction.calculated_tax_amount,
-        override_rate: transaction.calculated_tax_rate * 100,
+        override_rate: rate,
         override_reason: '',
       });
       setCalculatedAmount(transaction.calculated_tax_amount);
+      setCurrentRate(rate);
     }
   };
 
@@ -298,7 +307,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 <Button
                   size="small"
                   onClick={() => handleRateChange(21)}
-                  type={form.getFieldValue('override_rate') === 21 ? 'primary' : 'default'}
+                  type={Math.abs(currentRate - 21) < 0.01 ? 'primary' : 'default'}
                 >
                   21%
                 </Button>
@@ -307,7 +316,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 <Button
                   size="small"
                   onClick={() => handleRateChange(9)}
-                  type={form.getFieldValue('override_rate') === 9 ? 'primary' : 'default'}
+                  type={Math.abs(currentRate - 9) < 0.01 ? 'primary' : 'default'}
                 >
                   9%
                 </Button>
@@ -316,7 +325,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 <Button
                   size="small"
                   onClick={() => handleRateChange(0)}
-                  type={form.getFieldValue('override_rate') === 0 ? 'primary' : 'default'}
+                  type={Math.abs(currentRate - 0) < 0.01 ? 'primary' : 'default'}
                 >
                   0%
                 </Button>
@@ -325,7 +334,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 <Button
                   size="small"
                   onClick={() => handleRateChange(6)}
-                  type={form.getFieldValue('override_rate') === 6 ? 'primary' : 'default'}
+                  type={Math.abs(currentRate - 6) < 0.01 ? 'primary' : 'default'}
                 >
                   6%
                 </Button>
@@ -338,7 +347,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
               label="Tax Rate (%)"
               rules={[
                 { required: true, message: 'Tax rate is required' },
-                { min: 0, max: 100, message: 'Rate must be between 0% and 100%' },
+                { type: 'number', min: 0, max: 100, message: 'Rate must be between 0% and 100%' },
               ]}
             >
               <InputNumber
@@ -367,16 +376,14 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
             <Form.Item
               name="override_reason"
-              label="Reason for Override"
+              label="Reason for Override (Optional)"
               rules={[
-                { required: true, message: 'Please provide a reason for the override' },
-                { min: 10, message: 'Reason must be at least 10 characters' },
                 { max: 500, message: 'Reason must not exceed 500 characters' }
               ]}
             >
               <TextArea
                 rows={3}
-                placeholder="Explain why this tax override is necessary (minimum 10 characters)..."
+                placeholder="Optionally explain why this tax override is necessary..."
                 showCount
                 maxLength={500}
               />
