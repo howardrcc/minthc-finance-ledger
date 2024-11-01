@@ -69,7 +69,7 @@ class TransactionFilters(BaseModel):
 class PaginationParams(BaseModel):
     """Pagination parameters"""
     page: int = Field(1, ge=1, description="Page number (1-based)")
-    per_page: int = Field(20, ge=1, le=100, description="Items per page")
+    per_page: int = Field(20, ge=1, le=10000, description="Items per page")
     sort_by: Optional[str] = Field(None, description="Field to sort by")
     sort_order: Optional[str] = Field(None, description="Sort order: asc or desc")
 

@@ -29,6 +29,7 @@ import {
 } from '@ant-design/icons';
 import { useCreateTaxOverride, useDeleteTaxOverride } from '@/hooks/useTransactions';
 import { useUserStore } from '@/stores/userStore';
+import { transactionApi } from '@/lib/api';
 import type { Transaction, TaxOverrideRequest } from '@/types/api';
 
 const { Title, Text } = Typography;
@@ -146,6 +147,9 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
         transactionId: transaction.id,
         data: overrideData,
       });
+
+      // Approve the transaction after saving tax override
+      await transactionApi.approveTransaction(transaction.id, username);
 
       onSuccess?.();
       onClose();

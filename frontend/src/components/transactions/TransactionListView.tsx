@@ -31,46 +31,113 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 }) => {
   const { filters } = useFilterStore();
   const { preferences } = useUserStore();
-  const [pagination, setPagination] = useState<PaginationParams>({
-    page: 1,
-    limit: preferences.defaultPageSize,
-    sort_by: preferences.defaultSortBy,
-    sort_order: preferences.defaultSortOrder,
-  });
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(preferences.defaultPageSize);
+  const [sortBy, setSortBy] = useState<string | undefined>(preferences.defaultSortBy);
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>(preferences.defaultSortOrder || 'desc');
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [taxEditorVisible, setTaxEditorVisible] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(defaultStatusFilter);
 
-  // Apply status filter
-  const transactionFilters = useMemo(() => {
+  // Backend filters (for date ranges, categories, etc.)
+  const backendFilters = useMemo(() => {
     const baseFilters = { ...filters };
 
-    // If fixedReviewStatus is provided, always use it (for ReviewQueue)
+    // If fixedReviewStatus is provided, fetch only those (for ReviewQueue)
     if (fixedReviewStatus) {
       baseFilters.review_status = fixedReviewStatus;
-    } else if (showStatusFilter) {
-      // Otherwise apply dynamic status filter (for Transactions page)
-      if (statusFilter === 'approved') {
-        baseFilters.review_status = ['approved'];
-      } else if (statusFilter === 'pending') {
-        baseFilters.review_status = ['pending', 'flagged', 'reviewing'];
-      } else if (statusFilter === 'flagged') {
-        baseFilters.review_status = ['flagged'];
-      }
-      // 'all' means no status filter
     }
+    // For Transactions page, fetch ALL transactions (no review_status filter)
 
     return baseFilters;
-  }, [filters, statusFilter, showStatusFilter, fixedReviewStatus]);
+  }, [filters, fixedReviewStatus]);
 
+  // Fetch all transactions with a large limit
   const {
     data: response,
     isLoading,
     refetch,
-  } = useTransactions(transactionFilters, pagination);
+  } = useTransactions(backendFilters, { page: 1, limit: 10000, sort_by: sortBy, sort_order: sortOrder });
 
-  const handlePageChange = (page: number, pageSize: number) => {
-    setPagination((prev) => ({ ...prev, page, limit: pageSize }));
+  // Client-side filtering by status
+  const filteredTransactions = useMemo(() => {
+    if (!response?.data) return [];
+
+    let filtered = response.data;
+
+    // Apply status filter client-side (for Transactions page)
+    if (showStatusFilter && statusFilter !== 'all') {
+      if (statusFilter === 'approved') {
+        filtered = filtered.filter(t => t.review_status === 'approved');
+      } else if (statusFilter === 'pending') {
+        filtered = filtered.filter(t => ['pending', 'flagged', 'reviewing'].includes(t.review_status));
+      } else if (statusFilter === 'flagged') {
+        filtered = filtered.filter(t => t.review_status === 'flagged');
+      }
+    }
+
+    return filtered;
+  }, [response?.data, statusFilter, showStatusFilter]);
+
+  // Client-side sorting
+  const sortedTransactions = useMemo(() => {
+    if (!sortBy) return filteredTransactions;
+
+    const sorted = [...filteredTransactions];
+    sorted.sort((a, b) => {
+      let aVal: any;
+      let bVal: any;
+
+      // Map sortBy to actual field names
+      if (sortBy === 'boekings_datum') {
+        aVal = new Date(a.boekings_datum).getTime();
+        bVal = new Date(b.boekings_datum).getTime();
+      } else if (sortBy === 'omschrijving') {
+        aVal = (a.omschrijving || '').toLowerCase();
+        bVal = (b.omschrijving || '').toLowerCase();
+      } else if (sortBy === 'naam_rekening') {
+        aVal = (a.naam_rekening || '').toLowerCase();
+        bVal = (b.naam_rekening || '').toLowerCase();
+      } else if (sortBy === 'bedrag') {
+        aVal = Number(a.bedrag);
+        bVal = Number(b.bedrag);
+      } else {
+        return 0;
+      }
+
+      if (aVal < bVal) return sortOrder === 'asc' ? -1 : 1;
+      if (aVal > bVal) return sortOrder === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return sorted;
+  }, [filteredTransactions, sortBy, sortOrder]);
+
+  // Client-side pagination
+  const paginatedTransactions = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    return sortedTransactions.slice(startIndex, endIndex);
+  }, [sortedTransactions, currentPage, pageSize]);
+
+  // Calculate client-side pagination metadata
+  const paginationMeta = useMemo(() => {
+    const totalItems = sortedTransactions.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+
+    return {
+      current_page: currentPage,
+      per_page: pageSize,
+      total_items: totalItems,
+      total_pages: totalPages,
+      has_next: currentPage < totalPages,
+      has_prev: currentPage > 1,
+    };
+  }, [sortedTransactions.length, currentPage, pageSize]);
+
+  const handlePageChange = (page: number, newPageSize: number) => {
+    setCurrentPage(page);
+    setPageSize(newPageSize);
   };
 
   const handleEditTax = (transaction: Transaction) => {
@@ -115,11 +182,13 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 
   const handleFiltersChange = (newFilters: TransactionFilters) => {
     // Reset pagination when filters change
-    setPagination((prev) => ({ ...prev, page: 1 }));
+    setCurrentPage(1);
   };
 
-  const handleSortChange = (sortBy: string, sortOrder: 'asc' | 'desc') => {
-    setPagination((prev) => ({ ...prev, sort_by: sortBy, sort_order: sortOrder, page: 1 }));
+  const handleSortChange = (newSortBy: string, newSortOrder: 'asc' | 'desc') => {
+    setSortBy(newSortBy);
+    setSortOrder(newSortOrder);
+    setCurrentPage(1);
   };
 
   const handleApprove = async (transaction: Transaction) => {
@@ -132,18 +201,24 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
     }
   };
 
-  // Calculate counts for different statuses
+  // Calculate counts for different statuses (client-side from all data)
   const statusCounts = useMemo(() => {
-    if (!response?.aggregations) return { pending: 0, approved: 0, flagged: 0, total: 0 };
+    if (!response?.data) {
+      return { pending: 0, approved: 0, flagged: 0, total: 0 };
+    }
 
-    const agg = response.aggregations;
+    const allTransactions = response.data;
+    const pending = allTransactions.filter(t => ['pending', 'flagged', 'reviewing'].includes(t.review_status)).length;
+    const approved = allTransactions.filter(t => t.review_status === 'approved').length;
+    const flagged = allTransactions.filter(t => t.review_status === 'flagged').length;
+
     return {
-      pending: agg.pending_count || 0,
-      approved: (agg.transaction_count || 0) - (agg.pending_count || 0),
-      flagged: 0, // TODO: Add flagged count to aggregations
-      total: agg.transaction_count || 0,
+      pending,
+      approved,
+      flagged,
+      total: allTransactions.length,
     };
-  }, [response]);
+  }, [response?.data]);
 
   return (
     <div>
@@ -156,7 +231,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
             value={statusFilter}
             onChange={(value) => {
               setStatusFilter(value.toString());
-              setPagination((prev) => ({ ...prev, page: 1 }));
+              setCurrentPage(1);
             }}
             options={[
               {
@@ -287,11 +362,11 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
           {/* Transaction Table */}
           <Card>
             <TransactionTable
-              transactions={response?.data || []}
+              transactions={paginatedTransactions}
               loading={isLoading}
-              pagination={response?.pagination}
-              sortBy={pagination.sort_by}
-              sortOrder={pagination.sort_order}
+              pagination={paginationMeta}
+              sortBy={sortBy}
+              sortOrder={sortOrder}
               onPageChange={handlePageChange}
               onSortChange={handleSortChange}
               onViewDetails={handleViewDetails}

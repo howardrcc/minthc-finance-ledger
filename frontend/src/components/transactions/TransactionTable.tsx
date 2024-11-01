@@ -158,6 +158,8 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
           <Text style={{ maxWidth: 200 }}>{text}</Text>
         </Tooltip>
       ),
+      sorter: true,
+      sortOrder: sortBy === 'omschrijving' ? (sortOrder === 'asc' ? 'ascend' : 'descend') : null,
     },
     {
       title: 'Counterparty',
@@ -351,6 +353,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
           // Map column keys to backend field names
           const fieldMap: Record<string, string> = {
             'date': 'boekings_datum',
+            'description': 'omschrijving',
             'counterparty': 'naam_rekening',
             'amount': 'bedrag',
           };

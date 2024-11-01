@@ -5,9 +5,9 @@ const ReviewQueue: React.FC = () => {
   return (
     <TransactionListView
       title="Tax Review Queue"
-      showStatusFilter={false}
+      showStatusFilter={true}
+      defaultStatusFilter="pending"
       showBulkSelection={true}
-      fixedReviewStatus={['pending', 'flagged', 'reviewing']}
       statsConfig="reviewQueue"
     />
   );

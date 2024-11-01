@@ -25,6 +25,7 @@ import {
 } from '@ant-design/icons';
 import { useCreateTaxOverride } from '@/hooks/useTransactions';
 import { useUserStore } from '@/stores/userStore';
+import { transactionApi } from '@/lib/api';
 import type { Transaction, TaxOverrideRequest } from '@/types/api';
 
 const { Title, Text } = Typography;
@@ -123,7 +124,8 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
     }
 
     try {
-      const promises = preview.map(({ transaction, newAmount, newRate }) => {
+      // Apply tax overrides
+      const overridePromises = preview.map(({ transaction, newAmount, newRate }) => {
         const overrideData: TaxOverrideRequest = {
           override_amount: newAmount,
           override_rate: newRate,
@@ -137,7 +139,15 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
         });
       });
 
-      await Promise.all(promises);
+      await Promise.all(overridePromises);
+
+      // Approve all transactions after saving tax overrides
+      const approvePromises = preview.map(({ transaction }) =>
+        transactionApi.approveTransaction(transaction.id, username)
+      );
+
+      await Promise.all(approvePromises);
+
       onSuccess?.();
       onClose();
     } catch (error) {

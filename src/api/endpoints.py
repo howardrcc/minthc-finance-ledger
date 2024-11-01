@@ -182,7 +182,7 @@ async def get_transactions_by_period(
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get("/api/v1/transactions")
+@app.get("/api/v1/transactions", response_model=PaginatedResponse)
 async def search_transactions(
     filters: TransactionFilters = Depends(),
     pagination: PaginationParams = Depends(),
@@ -191,14 +191,14 @@ async def search_transactions(
     """Advanced transaction search with filtering"""
     try:
         transactions, pagination_meta = services['transactions'].get_transactions(filters, pagination)
-        # aggregations = services['transactions'].get_aggregations(filters)
+        aggregations = services['transactions'].get_aggregations(filters)
 
-        return {
-            "data": transactions,
-            "pagination": pagination_meta,
-            "filters_applied": filters.dict(exclude_none=True),
-            # "aggregations": aggregations
-        }
+        return PaginatedResponse(
+            data=[TransactionResponse(**tx) for tx in transactions],
+            pagination=pagination_meta,
+            filters_applied=filters.dict(exclude_none=True),
+            aggregations=aggregations
+        )
 
     except Exception as e:
         logger.error(f"Transaction search error: {e}")
