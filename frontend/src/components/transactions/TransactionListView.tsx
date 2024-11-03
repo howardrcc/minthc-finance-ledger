@@ -332,10 +332,31 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
                     </Col>
                     <Col span={6}>
                       <Statistic
-                        title="Total Amount"
-                        value={response.aggregations.total_amount || 0}
+                        title="Total Incoming"
+                        value={response.aggregations.total_income || 0}
                         precision={2}
                         prefix="€"
+                        valueStyle={{ color: '#52c41a' }}
+                      />
+                    </Col>
+                    <Col span={6}>
+                      <Statistic
+                        title="Total Outgoing"
+                        value={Math.abs(response.aggregations.total_expenses || 0)}
+                        precision={2}
+                        prefix="€"
+                        valueStyle={{ color: '#ff4d4f' }}
+                      />
+                    </Col>
+                    <Col span={6}>
+                      <Statistic
+                        title="Net Amount"
+                        value={(response.aggregations.total_income || 0) + (response.aggregations.total_expenses || 0)}
+                        precision={2}
+                        prefix="€"
+                        valueStyle={{
+                          color: ((response.aggregations.total_income || 0) + (response.aggregations.total_expenses || 0)) >= 0 ? '#52c41a' : '#ff4d4f'
+                        }}
                       />
                     </Col>
                     <Col span={6}>

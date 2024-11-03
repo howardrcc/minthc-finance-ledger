@@ -389,6 +389,8 @@ class TransactionService:
                 COUNT(*) as total_transactions,
                 SUM(final_tax_amount) as total_tax,
                 SUM(ABS(bedrag)) as total_amount,
+                SUM(CASE WHEN bedrag >= 0 THEN bedrag ELSE 0 END) as total_income,
+                SUM(CASE WHEN bedrag < 0 THEN bedrag ELSE 0 END) as total_expenses,
                 AVG(confidence) as avg_confidence,
                 COUNT(CASE WHEN tax_source = 'manual_override' THEN 1 END) as override_count,
                 COUNT(CASE WHEN review_status = 'pending' THEN 1 END) as pending_count
@@ -399,12 +401,14 @@ class TransactionService:
         result = conn.execute(agg_query, params).fetchone()
 
         return {
-            'total_transactions': result[0] or 0,
+            'transaction_count': result[0] or 0,
             'total_tax': float(result[1] or 0),
             'total_amount': float(result[2] or 0),
-            'avg_confidence': float(result[3] or 0),
-            'override_count': result[4] or 0,
-            'pending_count': result[5] or 0,
+            'total_income': float(result[3] or 0),
+            'total_expenses': float(result[4] or 0),
+            'avg_confidence': float(result[5] or 0),
+            'override_count': result[6] or 0,
+            'pending_count': result[7] or 0,
             'effective_tax_rate': (float(result[1] or 0) / float(result[2] or 1)) * 100 if result[2] else 0
         }
 
