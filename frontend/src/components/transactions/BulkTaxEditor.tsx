@@ -43,6 +43,7 @@ interface BulkOperation {
   type: 'set_rate' | 'set_amount' | 'adjust_percentage' | 'apply_rule';
   value: number;
   reason: string;
+  category: string;
   applyToAll: boolean;
   selectedIds?: number[];
 }
@@ -58,6 +59,7 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
     type: 'set_rate',
     value: 21,
     reason: '',
+    category: '',
     applyToAll: true,
     selectedIds: [],
   });
@@ -131,6 +133,7 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
           override_rate: newRate,
           override_reason: operation.reason,
           created_by: username,
+          category: operation.category || null,
         };
 
         return createOverride.mutateAsync({
@@ -291,6 +294,31 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
                   </Col>
                 </Row>
               )}
+
+              <Form.Item label="Category">
+                <Select
+                  value={operation.category}
+                  onChange={(value) => setOperation({ ...operation, category: value })}
+                  placeholder="Select a category (optional)"
+                  allowClear
+                  showSearch
+                >
+                  <Option value="Income">Income</Option>
+                  <Option value="Expense">Expense</Option>
+                  <Option value="Office Supplies">Office Supplies</Option>
+                  <Option value="Travel">Travel</Option>
+                  <Option value="Meals & Entertainment">Meals & Entertainment</Option>
+                  <Option value="Software & Subscriptions">Software & Subscriptions</Option>
+                  <Option value="Professional Services">Professional Services</Option>
+                  <Option value="Rent & Utilities">Rent & Utilities</Option>
+                  <Option value="Equipment">Equipment</Option>
+                  <Option value="Insurance">Insurance</Option>
+                  <Option value="Marketing & Advertising">Marketing & Advertising</Option>
+                  <Option value="Bank Fees">Bank Fees</Option>
+                  <Option value="Taxes">Taxes</Option>
+                  <Option value="Other">Other</Option>
+                </Select>
+              </Form.Item>
 
               <Form.Item
                 label="Reason for Change"

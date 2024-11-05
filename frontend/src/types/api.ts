@@ -71,6 +71,7 @@ export interface TaxOverrideRequest {
   override_rate?: number;
   override_reason: string;
   created_by: string;
+  category?: string | null;
 }
 
 export interface TaxOverrideResponse {

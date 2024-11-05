@@ -16,7 +16,7 @@ from storage.duckdb_manager import DuckDBManager
 from api.models import (
     TransactionFilters, PaginationParams, TransactionResponse,
     TaxOverrideRequest, TaxOverrideResponse, TaxSummaryResponse,
-    BulkUpdateRequest, PeriodComparisonResponse
+    BulkUpdateRequest, PeriodComparisonResponse, CategoryRequest, CategoryResponse
 )
 
 
@@ -29,6 +29,14 @@ class TaxOverrideService:
     def create_override(self, transaction_id: int, override_data: TaxOverrideRequest) -> TaxOverrideResponse:
         """Create or update a tax override for a transaction"""
         conn = self.db.connect()
+
+        # Update category on the transaction if provided
+        if override_data.category is not None:
+            conn.execute("""
+                UPDATE asn_transactie
+                SET category = ?
+                WHERE id = ? AND is_current = TRUE
+            """, [override_data.category, transaction_id])
 
         # Check if override already exists
         existing = conn.execute(
@@ -553,3 +561,134 @@ class BulkOperationService:
                 })
 
         return results
+
+
+class CategoryService:
+    """Service for managing transaction categories"""
+
+    def __init__(self, db_manager: DuckDBManager):
+        self.db = db_manager
+
+    def get_categories(self, include_inactive: bool = False) -> List[CategoryResponse]:
+        """Get all categories"""
+        conn = self.db.connect()
+
+        query = "SELECT id, name, description, color, icon, is_active, created_at, updated_at, created_by FROM categories"
+        if not include_inactive:
+            query += " WHERE is_active = TRUE"
+        query += " ORDER BY name"
+
+        results = conn.execute(query).fetchall()
+
+        return [
+            CategoryResponse(
+                id=row[0],
+                name=row[1],
+                description=row[2],
+                color=row[3],
+                icon=row[4],
+                is_active=row[5],
+                created_at=row[6],
+                updated_at=row[7],
+                created_by=row[8]
+            )
+            for row in results
+        ]
+
+    def create_category(self, category_data: CategoryRequest) -> CategoryResponse:
+        """Create a new category"""
+        conn = self.db.connect()
+
+        # Check if category already exists
+        existing = conn.execute(
+            "SELECT id FROM categories WHERE name = ?",
+            [category_data.name]
+        ).fetchone()
+
+        if existing:
+            raise ValueError(f"Category '{category_data.name}' already exists")
+
+        # Create new category
+        next_id = conn.execute("SELECT nextval('seq_category_id')").fetchone()[0]
+
+        conn.execute("""
+            INSERT INTO categories
+            (id, name, description, color, icon, is_active, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, [
+            next_id, category_data.name, category_data.description,
+            category_data.color, category_data.icon, category_data.is_active,
+            category_data.created_by
+        ])
+
+        return self.get_category(next_id)
+
+    def update_category(self, category_id: int, category_data: CategoryRequest) -> CategoryResponse:
+        """Update an existing category"""
+        conn = self.db.connect()
+
+        # Check if category exists
+        existing = conn.execute(
+            "SELECT id FROM categories WHERE id = ?",
+            [category_id]
+        ).fetchone()
+
+        if not existing:
+            raise ValueError(f"Category with id {category_id} not found")
+
+        # Check if new name conflicts with another category
+        name_conflict = conn.execute(
+            "SELECT id FROM categories WHERE name = ? AND id != ?",
+            [category_data.name, category_id]
+        ).fetchone()
+
+        if name_conflict:
+            raise ValueError(f"Category '{category_data.name}' already exists")
+
+        conn.execute("""
+            UPDATE categories
+            SET name = ?, description = ?, color = ?, icon = ?,
+                is_active = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, [
+            category_data.name, category_data.description, category_data.color,
+            category_data.icon, category_data.is_active, category_id
+        ])
+
+        return self.get_category(category_id)
+
+    def delete_category(self, category_id: int) -> bool:
+        """Delete a category (soft delete by setting is_active to False)"""
+        conn = self.db.connect()
+
+        conn.execute("""
+            UPDATE categories
+            SET is_active = FALSE, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """, [category_id])
+
+        return True
+
+    def get_category(self, category_id: int) -> Optional[CategoryResponse]:
+        """Get a single category by ID"""
+        conn = self.db.connect()
+
+        result = conn.execute("""
+            SELECT id, name, description, color, icon, is_active,
+                   created_at, updated_at, created_by
+            FROM categories WHERE id = ?
+        """, [category_id]).fetchone()
+
+        if result:
+            return CategoryResponse(
+                id=result[0],
+                name=result[1],
+                description=result[2],
+                color=result[3],
+                icon=result[4],
+                is_active=result[5],
+                created_at=result[6],
+                updated_at=result[7],
+                created_by=result[8]
+            )
+        return None

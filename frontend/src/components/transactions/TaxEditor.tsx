@@ -18,6 +18,7 @@ import {
   Steps,
   Slider,
   Statistic,
+  Select,
 } from 'antd';
 import {
   CalculatorOutlined,
@@ -69,6 +70,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
         override_amount: transaction.manual_tax_amount || transaction.calculated_tax_amount,
         override_rate: rate,
         override_reason: transaction.override_reason || '',
+        category: transaction.category || '',
       });
 
       // Calculate initial amount based on current rate
@@ -141,6 +143,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
         override_rate: values.override_rate / 100, // Convert percentage to decimal
         override_reason: values.override_reason,
         created_by: username,
+        category: values.category || null,
       };
 
       await createOverride.mutateAsync({
@@ -199,95 +202,75 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
       width={800}
       footer={null}
     >
-      <Row gutter={[24, 16]}>
-        {/* Transaction Summary with Confidence */}
-        <Col span={24}>
-          <Card size="small" style={{ marginBottom: 16 }}>
-            <Row gutter={16} align="middle">
-              <Col span={10}>
-                <Space direction="vertical" size="small">
-                  <div>
-                    <Text strong>Date: </Text>
-                    <Text>{new Date(transaction.boekings_datum).toLocaleDateString()}</Text>
-                  </div>
-                  <div>
-                    <Text strong>Amount: </Text>
-                    <Text>{formatCurrency(Number(transaction.bedrag))}</Text>
-                  </div>
-                </Space>
+      <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        {/* Transaction Summary */}
+        <Card size="small">
+          <Space direction="vertical" size="small" style={{ width: '100%' }}>
+            <Row gutter={16}>
+              <Col span={12}>
+                <Text strong>Date: </Text>
+                <Text>{new Date(transaction.boekings_datum).toLocaleDateString()}</Text>
+              </Col>
+              <Col span={12}>
+                <Text strong>Amount: </Text>
+                <Text>{formatCurrency(Number(transaction.bedrag))}</Text>
+              </Col>
+            </Row>
+            <Row gutter={16}>
+              <Col span={12}>
+                <Text strong>Status: </Text>
+                <Badge
+                  status={transaction.review_status === 'approved' ? 'success' :
+                         transaction.review_status === 'flagged' ? 'error' : 'processing'}
+                  text={transaction.review_status.charAt(0).toUpperCase() + transaction.review_status.slice(1)}
+                />
+              </Col>
+              <Col span={12}>
+                <Text strong>Confidence: </Text>
+                <Text>{(transaction.confidence * 100).toFixed(1)}%</Text>
+                {transaction.confidence < 0.6 && (
+                  <Tooltip title="Low confidence - Manual review recommended">
+                    <WarningOutlined style={{ color: '#faad14', marginLeft: 8 }} />
+                  </Tooltip>
+                )}
+                {transaction.confidence >= 0.6 && transaction.confidence < 0.8 && (
+                  <Tooltip title="Medium confidence - Review suggested">
+                    <ExclamationCircleOutlined style={{ color: '#1890ff', marginLeft: 8 }} />
+                  </Tooltip>
+                )}
+                {transaction.confidence >= 0.8 && (
+                  <Tooltip title="High confidence">
+                    <CheckCircleOutlined style={{ color: '#52c41a', marginLeft: 8 }} />
+                  </Tooltip>
+                )}
+              </Col>
+            </Row>
+            <div>
+              <Text strong>Description: </Text>
+              <Text>{transaction.omschrijving}</Text>
+            </div>
+          </Space>
+        </Card>
+
+        {/* Current Tax Calculation */}
+        <Card size="small" title="Current Tax Calculation">
+          <Space direction="vertical" size="small" style={{ width: '100%' }}>
+            <Row gutter={16}>
+              <Col span={8}>
+                <Text type="secondary">Source: </Text>
+                <Text strong>
+                  {transaction.tax_source === 'calculated' ? 'Automatic' : 'Manual Override'}
+                </Text>
               </Col>
               <Col span={8}>
-                <Space direction="vertical" size="small" style={{ width: '100%' }}>
-                  <div>
-                    <Text strong>Confidence: </Text>
-                    <Tooltip title={`AI confidence: ${(transaction.confidence * 100).toFixed(1)}%`}>
-                      <Progress
-                        percent={transaction.confidence * 100}
-                        size="small"
-                        status={getConfidenceStatus(transaction.confidence)}
-                        strokeColor={getConfidenceColor(transaction.confidence)}
-                        showInfo={false}
-                        style={{ minWidth: 80 }}
-                      />
-                    </Tooltip>
-                  </div>
-                  <div>
-                    <Text strong>Status: </Text>
-                    <Badge
-                      status={transaction.review_status === 'approved' ? 'success' :
-                             transaction.review_status === 'flagged' ? 'error' : 'processing'}
-                      text={transaction.review_status.charAt(0).toUpperCase() + transaction.review_status.slice(1)}
-                    />
-                  </div>
-                </Space>
+                <Text type="secondary">Tax Rate: </Text>
+                <Text strong>{(transaction.final_tax_rate * 100).toFixed(2)}%</Text>
               </Col>
-              <Col span={6}>
-                <div style={{ textAlign: 'center' }}>
-                  {transaction.confidence < 0.6 && (
-                    <Tooltip title="Low confidence - Manual review recommended">
-                      <WarningOutlined style={{ color: '#faad14', fontSize: 24 }} />
-                    </Tooltip>
-                  )}
-                  {transaction.confidence >= 0.6 && transaction.confidence < 0.8 && (
-                    <Tooltip title="Medium confidence - Review suggested">
-                      <ExclamationCircleOutlined style={{ color: '#1890ff', fontSize: 24 }} />
-                    </Tooltip>
-                  )}
-                  {transaction.confidence >= 0.8 && (
-                    <Tooltip title="High confidence - Auto-approved">
-                      <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 24 }} />
-                    </Tooltip>
-                  )}
-                </div>
+              <Col span={8}>
+                <Text type="secondary">Tax Amount: </Text>
+                <Text strong>{formatCurrency(transaction.final_tax_amount)}</Text>
               </Col>
             </Row>
-            <Row>
-              <Col span={24} style={{ marginTop: 8 }}>
-                <Text strong>Description: </Text>
-                <Text>{transaction.omschrijving}</Text>
-              </Col>
-            </Row>
-          </Card>
-        </Col>
-
-        {/* Current vs New Comparison */}
-        <Col span={12}>
-          <Title level={5}>Current Tax Calculation</Title>
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <div>
-              <Text type="secondary">Source: </Text>
-              <Text strong>
-                {transaction.tax_source === 'calculated' ? 'Automatic' : 'Manual Override'}
-              </Text>
-            </div>
-            <div>
-              <Text type="secondary">Tax Rate: </Text>
-              <Text strong>{(transaction.final_tax_rate * 100).toFixed(2)}%</Text>
-            </div>
-            <div>
-              <Text type="secondary">Tax Amount: </Text>
-              <Text strong>{formatCurrency(transaction.final_tax_amount)}</Text>
-            </div>
             {hasExistingOverride && (
               <div>
                 <Text type="secondary">Override Reason: </Text>
@@ -295,19 +278,15 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
               </div>
             )}
           </Space>
-        </Col>
+        </Card>
 
-        <Col span={12}>
-          <Title level={5}>New Tax Override</Title>
-
-          {/* Visual Calculator */}
+        {/* New Tax Override Form */}
+        <Card size="small" title="New Tax Override">
+          {/* Quick Tax Calculator */}
           <Card size="small" style={{ marginBottom: 16, backgroundColor: '#f8f9fa' }}>
-            <Title level={5} style={{ margin: 0, marginBottom: 8 }}>Quick Tax Calculator</Title>
-            <Row gutter={[16, 8]}>
-              <Col span={24}>
-                <Text type="secondary">Common VAT Rates:</Text>
-              </Col>
-              <Col span={6}>
+            <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <Text type="secondary">Quick VAT Rates:</Text>
+              <Space>
                 <Button
                   size="small"
                   onClick={() => handleRateChange(21)}
@@ -315,8 +294,6 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 >
                   21%
                 </Button>
-              </Col>
-              <Col span={6}>
                 <Button
                   size="small"
                   onClick={() => handleRateChange(9)}
@@ -324,17 +301,6 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 >
                   9%
                 </Button>
-              </Col>
-              <Col span={6}>
-                <Button
-                  size="small"
-                  onClick={() => handleRateChange(0)}
-                  type={Math.abs(currentRate - 0) < 0.01 ? 'primary' : 'default'}
-                >
-                  0%
-                </Button>
-              </Col>
-              <Col span={6}>
                 <Button
                   size="small"
                   onClick={() => handleRateChange(6)}
@@ -342,40 +308,79 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 >
                   6%
                 </Button>
+                <Button
+                  size="small"
+                  onClick={() => handleRateChange(0)}
+                  type={Math.abs(currentRate - 0) < 0.01 ? 'primary' : 'default'}
+                >
+                  0%
+                </Button>
+              </Space>
+            </Space>
+          </Card>
+
+          <Form form={form} layout="vertical" onFinish={handleSubmit}>
+            <Row gutter={16}>
+              <Col span={12}>
+                <Form.Item
+                  name="override_rate"
+                  label="Tax Rate (%)"
+                  rules={[
+                    { required: true, message: 'Tax rate is required' },
+                    { type: 'number', min: 0, max: 100, message: 'Rate must be between 0% and 100%' },
+                  ]}
+                >
+                  <InputNumber
+                    style={{ width: '100%' }}
+                    precision={2}
+                    min={0}
+                    max={100}
+                    onChange={handleRateChange}
+                    addonAfter="%"
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="override_amount"
+                  label="Tax Amount (€)"
+                  rules={[{ required: true, message: 'Tax amount is required' }]}
+                >
+                  <InputNumber
+                    style={{ width: '100%' }}
+                    precision={2}
+                    min={0}
+                    onChange={handleAmountChange}
+                    addonBefore="€"
+                  />
+                </Form.Item>
               </Col>
             </Row>
-          </Card>
-          <Form form={form} layout="vertical" onFinish={handleSubmit}>
-            <Form.Item
-              name="override_rate"
-              label="Tax Rate (%)"
-              rules={[
-                { required: true, message: 'Tax rate is required' },
-                { type: 'number', min: 0, max: 100, message: 'Rate must be between 0% and 100%' },
-              ]}
-            >
-              <InputNumber
-                style={{ width: '100%' }}
-                precision={2}
-                min={0}
-                max={100}
-                onChange={handleRateChange}
-                addonAfter="%"
-              />
-            </Form.Item>
 
             <Form.Item
-              name="override_amount"
-              label="Tax Amount (€)"
-              rules={[{ required: true, message: 'Tax amount is required' }]}
+              name="category"
+              label="Category"
             >
-              <InputNumber
-                style={{ width: '100%' }}
-                precision={2}
-                min={0}
-                onChange={handleAmountChange}
-                addonBefore="€"
-              />
+              <Select
+                placeholder="Select a category"
+                allowClear
+                showSearch
+              >
+                <Select.Option value="Income">Income</Select.Option>
+                <Select.Option value="Expense">Expense</Select.Option>
+                <Select.Option value="Office Supplies">Office Supplies</Select.Option>
+                <Select.Option value="Travel">Travel</Select.Option>
+                <Select.Option value="Meals & Entertainment">Meals & Entertainment</Select.Option>
+                <Select.Option value="Software & Subscriptions">Software & Subscriptions</Select.Option>
+                <Select.Option value="Professional Services">Professional Services</Select.Option>
+                <Select.Option value="Rent & Utilities">Rent & Utilities</Select.Option>
+                <Select.Option value="Equipment">Equipment</Select.Option>
+                <Select.Option value="Insurance">Insurance</Select.Option>
+                <Select.Option value="Marketing & Advertising">Marketing & Advertising</Select.Option>
+                <Select.Option value="Bank Fees">Bank Fees</Select.Option>
+                <Select.Option value="Taxes">Taxes</Select.Option>
+                <Select.Option value="Other">Other</Select.Option>
+              </Select>
             </Form.Item>
 
             <Form.Item
@@ -395,9 +400,9 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
             {/* Impact Analysis */}
             {impactAnalysis && (
-              <Card size="small" style={{ marginBottom: 16 }}>
-                <Title level={5} style={{ margin: 0, marginBottom: 8 }}>Impact Analysis</Title>
-                <Row gutter={16}>
+              <Card size="small" style={{ marginBottom: 16, backgroundColor: '#fafafa' }}>
+                <Text strong>Impact Analysis</Text>
+                <Row gutter={16} style={{ marginTop: 12 }}>
                   <Col span={8}>
                     <Statistic
                       title="Amount Change"
@@ -438,42 +443,46 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
               </Card>
             )}
 
-            <Divider />
+            <Divider style={{ margin: '16px 0' }} />
 
-            <Space style={{ width: '100%', justifyContent: 'space-between' }}>
-              <Space>
-                <Button
-                  icon={<CalculatorOutlined />}
-                  onClick={handleReset}
-                  disabled={createOverride.isPending}
-                >
-                  Reset to Calculated
-                </Button>
-                {hasExistingOverride && (
-                  <Button
-                    danger
-                    onClick={handleDeleteOverride}
-                    loading={deleteOverride.isPending}
-                  >
-                    Delete Override
-                  </Button>
-                )}
-              </Space>
-              <Space>
-                <Button onClick={onClose}>Cancel</Button>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  icon={<SaveOutlined />}
-                  loading={createOverride.isPending}
-                >
-                  Save Override
-                </Button>
-              </Space>
-            </Space>
+            <Row gutter={16}>
+              <Col span={24}>
+                <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <Space>
+                    <Button
+                      icon={<CalculatorOutlined />}
+                      onClick={handleReset}
+                      disabled={createOverride.isPending}
+                    >
+                      Reset
+                    </Button>
+                    {hasExistingOverride && (
+                      <Button
+                        danger
+                        onClick={handleDeleteOverride}
+                        loading={deleteOverride.isPending}
+                      >
+                        Delete Override
+                      </Button>
+                    )}
+                  </Space>
+                  <Space>
+                    <Button onClick={onClose}>Cancel</Button>
+                    <Button
+                      type="primary"
+                      htmlType="submit"
+                      icon={<SaveOutlined />}
+                      loading={createOverride.isPending}
+                    >
+                      Save Override
+                    </Button>
+                  </Space>
+                </Space>
+              </Col>
+            </Row>
           </Form>
-        </Col>
-      </Row>
+        </Card>
+      </Space>
 
       {(createOverride.error || deleteOverride.error) && (
         <Alert

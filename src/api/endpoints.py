@@ -20,7 +20,7 @@ from api.models import (
     APIError
 )
 from api.services import (
-    TaxOverrideService, TransactionService, ReportingService, BulkOperationService
+    TaxOverrideService, TransactionService, ReportingService, BulkOperationService, CategoryService
 )
 
 # Configure logging
@@ -51,12 +51,13 @@ tax_service = None
 transaction_service = None
 reporting_service = None
 bulk_service = None
+category_service = None
 
 
 @app.on_event("startup")
 async def startup_event():
     """Initialize services on startup"""
-    global db_manager, tax_service, transaction_service, reporting_service, bulk_service
+    global db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service
 
     try:
         db_manager = DuckDBManager()
@@ -64,6 +65,7 @@ async def startup_event():
         transaction_service = TransactionService(db_manager)
         reporting_service = ReportingService(db_manager)
         bulk_service = BulkOperationService(db_manager, tax_service)
+        category_service = CategoryService(db_manager)
         logger.info("API services initialized successfully")
     except Exception as e:
         logger.error(f"Failed to initialize API services: {e}")
@@ -72,14 +74,15 @@ async def startup_event():
 
 def get_services():
     """Dependency injection for services"""
-    if not all([db_manager, tax_service, transaction_service, reporting_service, bulk_service]):
+    if not all([db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service]):
         raise HTTPException(status_code=503, detail="Services not initialized")
     return {
         'db': db_manager,
         'tax': tax_service,
         'transactions': transaction_service,
         'reporting': reporting_service,
-        'bulk': bulk_service
+        'bulk': bulk_service,
+        'categories': category_service
     }
 
 
@@ -401,6 +404,71 @@ async def get_database_stats(services: Dict = Depends(get_services)):
         return stats
     except Exception as e:
         logger.error(f"Database stats error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# Category management endpoints
+@app.get("/api/v1/categories")
+async def get_categories(
+    include_inactive: bool = Query(False, description="Include inactive categories"),
+    services: Dict = Depends(get_services)
+):
+    """Get all categories"""
+    try:
+        from api.models import CategoryResponse
+        categories = services['categories'].get_categories(include_inactive)
+        return [cat.dict() for cat in categories]
+    except Exception as e:
+        logger.error(f"Get categories error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/categories")
+async def create_category(
+    category_data: "CategoryRequest",
+    services: Dict = Depends(get_services)
+):
+    """Create a new category"""
+    try:
+        from api.models import CategoryRequest
+        result = services['categories'].create_category(category_data)
+        return result.dict()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Create category error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/v1/categories/{category_id}")
+async def update_category(
+    category_id: int,
+    category_data: "CategoryRequest",
+    services: Dict = Depends(get_services)
+):
+    """Update an existing category"""
+    try:
+        from api.models import CategoryRequest
+        result = services['categories'].update_category(category_id, category_data)
+        return result.dict()
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Update category error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.delete("/api/v1/categories/{category_id}")
+async def delete_category(
+    category_id: int,
+    services: Dict = Depends(get_services)
+):
+    """Delete a category (soft delete)"""
+    try:
+        services['categories'].delete_category(category_id)
+        return {"message": "Category deleted successfully"}
+    except Exception as e:
+        logger.error(f"Delete category error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

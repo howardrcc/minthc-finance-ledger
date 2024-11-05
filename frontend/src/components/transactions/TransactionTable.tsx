@@ -105,38 +105,6 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   };
 
   const columns: ColumnsType<Transaction> = [
-    ...(showSelection
-      ? [
-          {
-            title: (
-              <Checkbox
-                indeterminate={
-                  selectedTransactions.length > 0 &&
-                  selectedTransactions.length < transactions.length
-                }
-                checked={
-                  transactions.length > 0 && selectedTransactions.length === transactions.length
-                }
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setSelectedTransactions(transactions.map((t) => t.id));
-                  } else {
-                    setSelectedTransactions([]);
-                  }
-                }}
-              />
-            ),
-            dataIndex: 'id',
-            width: 50,
-            render: (_: any, record: Transaction) => (
-              <Checkbox
-                checked={selectedTransactions.includes(record.id)}
-                onChange={() => toggleTransaction(record.id)}
-              />
-            ),
-          },
-        ]
-      : []),
     {
       title: 'Date',
       dataIndex: 'boekings_datum',

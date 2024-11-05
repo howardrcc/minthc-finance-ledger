@@ -14,6 +14,7 @@ class TaxOverrideRequest(BaseModel):
     override_rate: Optional[Decimal] = Field(None, ge=0, le=1, description="Manual tax rate (0-1)")
     override_reason: Optional[str] = Field(None, max_length=500, description="Reason for override (optional)")
     created_by: str = Field(..., max_length=100, description="User making the override")
+    category: Optional[str] = Field(None, max_length=100, description="Transaction category")
 
 
 class TaxOverrideResponse(BaseModel):
@@ -248,6 +249,29 @@ class BusinessRuleResponse(BaseModel):
     # Performance metrics (if available)
     match_count: Optional[int] = None
     last_applied: Optional[datetime] = None
+
+
+class CategoryRequest(BaseModel):
+    """Request model for creating/updating categories"""
+    name: str = Field(..., max_length=100, description="Category name")
+    description: Optional[str] = Field(None, max_length=500, description="Category description")
+    color: Optional[str] = Field(None, max_length=7, description="Hex color code")
+    icon: Optional[str] = Field(None, max_length=50, description="Icon name or emoji")
+    is_active: bool = Field(True, description="Whether category is active")
+    created_by: str = Field(..., max_length=100, description="User creating the category")
+
+
+class CategoryResponse(BaseModel):
+    """Response model for category data"""
+    id: int
+    name: str
+    description: Optional[str]
+    color: Optional[str]
+    icon: Optional[str]
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    created_by: str
 
 
 class APIError(BaseModel):
