@@ -30,6 +30,7 @@ import {
 } from '@ant-design/icons';
 import { useCreateTaxOverride, useDeleteTaxOverride } from '@/hooks/useTransactions';
 import { useUserStore } from '@/stores/userStore';
+import { useCategories } from '@/hooks/useCategories';
 import { transactionApi } from '@/lib/api';
 import type { Transaction, TaxOverrideRequest } from '@/types/api';
 
@@ -58,6 +59,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
     percentageChange: number;
   } | null>(null);
   const { username } = useUserStore();
+  const { data: categories, isLoading: categoriesLoading } = useCategories(false);
 
   const createOverride = useCreateTaxOverride();
   const deleteOverride = useDeleteTaxOverride();
@@ -365,21 +367,28 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                 placeholder="Select a category"
                 allowClear
                 showSearch
+                loading={categoriesLoading}
+                optionFilterProp="children"
               >
-                <Select.Option value="Income">Income</Select.Option>
-                <Select.Option value="Expense">Expense</Select.Option>
-                <Select.Option value="Office Supplies">Office Supplies</Select.Option>
-                <Select.Option value="Travel">Travel</Select.Option>
-                <Select.Option value="Meals & Entertainment">Meals & Entertainment</Select.Option>
-                <Select.Option value="Software & Subscriptions">Software & Subscriptions</Select.Option>
-                <Select.Option value="Professional Services">Professional Services</Select.Option>
-                <Select.Option value="Rent & Utilities">Rent & Utilities</Select.Option>
-                <Select.Option value="Equipment">Equipment</Select.Option>
-                <Select.Option value="Insurance">Insurance</Select.Option>
-                <Select.Option value="Marketing & Advertising">Marketing & Advertising</Select.Option>
-                <Select.Option value="Bank Fees">Bank Fees</Select.Option>
-                <Select.Option value="Taxes">Taxes</Select.Option>
-                <Select.Option value="Other">Other</Select.Option>
+                {categories?.map(cat => (
+                  <Select.Option key={cat.id} value={cat.name}>
+                    <Space>
+                      {cat.color && (
+                        <div
+                          style={{
+                            width: 10,
+                            height: 10,
+                            borderRadius: '50%',
+                            backgroundColor: cat.color,
+                            display: 'inline-block',
+                          }}
+                        />
+                      )}
+                      {cat.icon && <span>{cat.icon}</span>}
+                      {cat.name}
+                    </Space>
+                  </Select.Option>
+                ))}
               </Select>
             </Form.Item>
 

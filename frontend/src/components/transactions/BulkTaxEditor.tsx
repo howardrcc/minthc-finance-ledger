@@ -25,6 +25,7 @@ import {
 } from '@ant-design/icons';
 import { useCreateTaxOverride } from '@/hooks/useTransactions';
 import { useUserStore } from '@/stores/userStore';
+import { useCategories } from '@/hooks/useCategories';
 import { transactionApi } from '@/lib/api';
 import type { Transaction, TaxOverrideRequest } from '@/types/api';
 
@@ -72,6 +73,7 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
   const [showPreview, setShowPreview] = useState(false);
 
   const { username } = useUserStore();
+  const { data: categories, isLoading: categoriesLoading } = useCategories(false);
   const createOverride = useCreateTaxOverride();
 
   const formatCurrency = (amount: number) => {
@@ -302,21 +304,28 @@ const BulkTaxEditor: React.FC<BulkTaxEditorProps> = ({
                   placeholder="Select a category (optional)"
                   allowClear
                   showSearch
+                  loading={categoriesLoading}
+                  optionFilterProp="children"
                 >
-                  <Option value="Income">Income</Option>
-                  <Option value="Expense">Expense</Option>
-                  <Option value="Office Supplies">Office Supplies</Option>
-                  <Option value="Travel">Travel</Option>
-                  <Option value="Meals & Entertainment">Meals & Entertainment</Option>
-                  <Option value="Software & Subscriptions">Software & Subscriptions</Option>
-                  <Option value="Professional Services">Professional Services</Option>
-                  <Option value="Rent & Utilities">Rent & Utilities</Option>
-                  <Option value="Equipment">Equipment</Option>
-                  <Option value="Insurance">Insurance</Option>
-                  <Option value="Marketing & Advertising">Marketing & Advertising</Option>
-                  <Option value="Bank Fees">Bank Fees</Option>
-                  <Option value="Taxes">Taxes</Option>
-                  <Option value="Other">Other</Option>
+                  {categories?.map(cat => (
+                    <Option key={cat.id} value={cat.name}>
+                      <Space>
+                        {cat.color && (
+                          <div
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: '50%',
+                              backgroundColor: cat.color,
+                              display: 'inline-block',
+                            }}
+                          />
+                        )}
+                        {cat.icon && <span>{cat.icon}</span>}
+                        {cat.name}
+                      </Space>
+                    </Option>
+                  ))}
                 </Select>
               </Form.Item>
 
