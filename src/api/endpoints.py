@@ -17,7 +17,7 @@ from api.models import (
     TransactionFilters, PaginationParams, TransactionResponse,
     TaxOverrideRequest, TaxOverrideResponse, TaxSummaryResponse,
     BulkUpdateRequest, PeriodComparisonResponse, PaginatedResponse,
-    APIError
+    CategoryRequest, CategoryResponse, APIError
 )
 from api.services import (
     TaxOverrideService, TransactionService, ReportingService, BulkOperationService, CategoryService
@@ -415,7 +415,6 @@ async def get_categories(
 ):
     """Get all categories"""
     try:
-        from api.models import CategoryResponse
         categories = services['categories'].get_categories(include_inactive)
         return [cat.dict() for cat in categories]
     except Exception as e:
@@ -425,12 +424,11 @@ async def get_categories(
 
 @app.post("/api/v1/categories")
 async def create_category(
-    category_data: "CategoryRequest",
+    category_data: CategoryRequest,
     services: Dict = Depends(get_services)
 ):
     """Create a new category"""
     try:
-        from api.models import CategoryRequest
         result = services['categories'].create_category(category_data)
         return result.dict()
     except ValueError as e:
@@ -443,12 +441,11 @@ async def create_category(
 @app.put("/api/v1/categories/{category_id}")
 async def update_category(
     category_id: int,
-    category_data: "CategoryRequest",
+    category_data: CategoryRequest,
     services: Dict = Depends(get_services)
 ):
     """Update an existing category"""
     try:
-        from api.models import CategoryRequest
         result = services['categories'].update_category(category_id, category_data)
         return result.dict()
     except ValueError as e:
