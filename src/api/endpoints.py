@@ -312,6 +312,22 @@ async def approve_transaction(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.patch("/api/v1/transactions/{transaction_id}/flag")
+async def flag_transaction(
+    transaction_id: int,
+    reviewed_by: str = Query(..., description="Name or ID of reviewer"),
+    services: Dict = Depends(get_services)
+):
+    """Flag a transaction for review"""
+    try:
+        result = services['transactions'].flag_transaction(transaction_id, reviewed_by)
+        return result
+
+    except Exception as e:
+        logger.error(f"Transaction flag error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 # Bulk operations
 @app.post("/api/v1/transactions/bulk-update")
 async def bulk_update_transactions(

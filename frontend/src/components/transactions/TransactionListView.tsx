@@ -201,6 +201,16 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
     }
   };
 
+  const handleFlag = async (transaction: Transaction) => {
+    try {
+      await transactionApi.flagTransaction(transaction.id, 'User'); // TODO: Get actual user name
+      message.warning(`Transaction flagged for review`);
+      refetch();
+    } catch (error) {
+      message.error(`Failed to flag transaction: ${error}`);
+    }
+  };
+
   // Calculate counts for different statuses (client-side from all data)
   const statusCounts = useMemo(() => {
     if (!response?.data) {
@@ -394,6 +404,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
               onEditTax={handleEditTax}
               onViewHistory={handleViewHistory}
               onApprove={handleApprove}
+              onFlag={handleFlag}
               showSelection={showBulkSelection}
             />
           </Card>

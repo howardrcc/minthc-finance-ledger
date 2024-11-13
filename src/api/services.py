@@ -442,6 +442,28 @@ class TransactionService:
             'reviewed_by': reviewed_by
         }
 
+    def flag_transaction(self, transaction_id: int, reviewed_by: str) -> Dict:
+        """Flag a transaction for review"""
+        conn = self.db.connect()
+
+        # Update the transaction review status
+        update_query = """
+            UPDATE asn_transactie
+            SET review_status = 'flagged',
+                reviewed_by = ?,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+        """
+
+        conn.execute(update_query, [reviewed_by, transaction_id])
+
+        return {
+            'success': True,
+            'transaction_id': transaction_id,
+            'review_status': 'flagged',
+            'reviewed_by': reviewed_by
+        }
+
 
 class ReportingService:
     """Service for tax reporting and analytics"""

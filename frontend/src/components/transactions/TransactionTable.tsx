@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table, Tag, Typography, Button, Space, Tooltip, Checkbox, Progress, Badge } from 'antd';
-import { EyeOutlined, EditOutlined, HistoryOutlined, EditTwoTone, CheckOutlined } from '@ant-design/icons';
+import { EyeOutlined, EditOutlined, HistoryOutlined, EditTwoTone, CheckOutlined, FlagOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useTransactionStore } from '@/stores/transactionStore';
@@ -22,6 +22,7 @@ interface TransactionTableProps {
   onEditTax?: (transaction: Transaction) => void;
   onViewHistory?: (transaction: Transaction) => void;
   onApprove?: (transaction: Transaction) => void;
+  onFlag?: (transaction: Transaction) => void;
   showSelection?: boolean;
 }
 
@@ -37,6 +38,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   onEditTax,
   onViewHistory,
   onApprove,
+  onFlag,
   showSelection = false,
 }) => {
   const { selectedTransactions, toggleTransaction, setSelectedTransactions } = useTransactionStore();
@@ -220,7 +222,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
     {
       title: 'Actions',
       key: 'actions',
-      width: 160,
+      width: 200,
       fixed: 'right',
       render: (_: any, record: Transaction) => (
         <Space size="small">
@@ -231,6 +233,17 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
                 size="small"
                 icon={<CheckOutlined />}
                 onClick={() => onApprove(record)}
+              />
+            </Tooltip>
+          )}
+          {onFlag && record.review_status !== 'flagged' && (
+            <Tooltip title="Flag for Review">
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<FlagOutlined />}
+                onClick={() => onFlag(record)}
               />
             </Tooltip>
           )}
