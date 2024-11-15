@@ -39,6 +39,11 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   const [taxEditorVisible, setTaxEditorVisible] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(defaultStatusFilter);
 
+  // Debug: Monitor currentPage state changes
+  React.useEffect(() => {
+    console.log('currentPage state updated to:', currentPage);
+  }, [currentPage]);
+
   // Backend filters (for date ranges, categories, etc.)
   const backendFilters = useMemo(() => {
     const baseFilters = { ...filters };
@@ -117,6 +122,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   const paginatedTransactions = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = startIndex + pageSize;
+    console.log('Pagination calc:', { currentPage, pageSize, startIndex, endIndex, totalTransactions: sortedTransactions.length });
     return sortedTransactions.slice(startIndex, endIndex);
   }, [sortedTransactions, currentPage, pageSize]);
 
@@ -136,8 +142,19 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   }, [sortedTransactions.length, currentPage, pageSize]);
 
   const handlePageChange = (page: number, newPageSize: number) => {
-    setCurrentPage(page);
-    setPageSize(newPageSize);
+    console.log('handlePageChange called:', { page, newPageSize, currentPage, pageSize });
+
+    // Only update if values actually changed to avoid unnecessary re-renders
+    if (newPageSize !== pageSize) {
+      console.log('Page size changed, resetting to page 1');
+      setPageSize(newPageSize);
+      setCurrentPage(1);
+    } else if (page !== currentPage) {
+      console.log('Page changed to:', page);
+      setCurrentPage(page);
+    } else {
+      console.log('No change needed');
+    }
   };
 
   const handleEditTax = (transaction: Transaction) => {
@@ -181,6 +198,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   };
 
   const handleFiltersChange = (newFilters: TransactionFilters) => {
+    console.log('Filters changed, resetting to page 1:', newFilters);
     // Reset pagination when filters change
     setCurrentPage(1);
   };
