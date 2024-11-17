@@ -6,7 +6,7 @@ const Transactions: React.FC = () => {
     <TransactionListView
       title="All Transactions"
       showStatusFilter={true}
-      showBulkSelection={false}
+      showBulkSelection={true}
       defaultStatusFilter="all"
       statsConfig="default"
     />

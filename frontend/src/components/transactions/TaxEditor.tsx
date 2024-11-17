@@ -42,6 +42,11 @@ interface TaxEditorProps {
   transaction: Transaction | null;
   onClose: () => void;
   onSuccess?: () => void;
+  onNext?: () => void;
+  onSkip?: () => void;
+  hasNext?: boolean;
+  currentIndex?: number;
+  totalCount?: number;
 }
 
 const TaxEditor: React.FC<TaxEditorProps> = ({
@@ -49,6 +54,11 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
   transaction,
   onClose,
   onSuccess,
+  onNext,
+  onSkip,
+  hasNext = false,
+  currentIndex,
+  totalCount,
 }) => {
   const [form] = Form.useForm();
   const [calculatedAmount, setCalculatedAmount] = useState<number>(0);
@@ -136,7 +146,7 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
     }
   };
 
-  const handleSubmit = async (values: any) => {
+  const handleSubmit = async (values: any, goToNext: boolean = false) => {
     if (!transaction) return;
 
     try {
@@ -157,9 +167,29 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
       await transactionApi.approveTransaction(transaction.id, username);
 
       onSuccess?.();
-      onClose();
+
+      if (goToNext && hasNext && onNext) {
+        onNext();
+      } else {
+        onClose();
+      }
     } catch (error) {
       console.error('Failed to create tax override:', error);
+    }
+  };
+
+  const handleSaveAndNext = async () => {
+    try {
+      const values = await form.validateFields();
+      await handleSubmit(values, true);
+    } catch (error) {
+      console.error('Form validation failed:', error);
+    }
+  };
+
+  const handleSkipAndNext = () => {
+    if (hasNext && onSkip) {
+      onSkip();
     }
   };
 
@@ -198,7 +228,11 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
 
   return (
     <Modal
-      title="Tax Override Editor"
+      title={
+        hasNext && currentIndex !== undefined && totalCount !== undefined
+          ? `Tax Override Editor (${currentIndex + 1} of ${totalCount})`
+          : "Tax Override Editor"
+      }
       open={visible}
       onCancel={onClose}
       width={800}
@@ -477,14 +511,34 @@ const TaxEditor: React.FC<TaxEditorProps> = ({
                   </Space>
                   <Space>
                     <Button onClick={onClose}>Cancel</Button>
-                    <Button
-                      type="primary"
-                      htmlType="submit"
-                      icon={<SaveOutlined />}
-                      loading={createOverride.isPending}
-                    >
-                      Save Override
-                    </Button>
+                    {hasNext && (
+                      <>
+                        <Button
+                          onClick={handleSkipAndNext}
+                          disabled={createOverride.isPending}
+                        >
+                          Skip & Next
+                        </Button>
+                        <Button
+                          type="primary"
+                          onClick={handleSaveAndNext}
+                          icon={<SaveOutlined />}
+                          loading={createOverride.isPending}
+                        >
+                          Save & Next
+                        </Button>
+                      </>
+                    )}
+                    {!hasNext && (
+                      <Button
+                        type="primary"
+                        htmlType="submit"
+                        icon={<SaveOutlined />}
+                        loading={createOverride.isPending}
+                      >
+                        Save Override
+                      </Button>
+                    )}
                   </Space>
                 </Space>
               </Col>

@@ -4,6 +4,7 @@ import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOu
 import { useTransactions } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
 import { useUserStore } from '@/stores/userStore';
+import { useTransactionStore } from '@/stores/transactionStore';
 import TransactionTable from '@/components/transactions/TransactionTable';
 import TaxEditor from '@/components/transactions/TaxEditor';
 import FilterPanel from '@/components/common/FilterPanel';
@@ -31,6 +32,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 }) => {
   const { filters } = useFilterStore();
   const { preferences } = useUserStore();
+  const { selectedTransactions } = useTransactionStore();
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(preferences.defaultPageSize);
   const [sortBy, setSortBy] = useState<string | undefined>(preferences.defaultSortBy);
@@ -38,11 +40,9 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
   const [taxEditorVisible, setTaxEditorVisible] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>(defaultStatusFilter);
+  const [editQueueIndex, setEditQueueIndex] = useState<number>(0);
+  const [editQueue, setEditQueue] = useState<Transaction[]>([]);
 
-  // Debug: Monitor currentPage state changes
-  React.useEffect(() => {
-    console.log('currentPage state updated to:', currentPage);
-  }, [currentPage]);
 
   // Backend filters (for date ranges, categories, etc.)
   const backendFilters = useMemo(() => {
@@ -122,7 +122,6 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   const paginatedTransactions = useMemo(() => {
     const startIndex = (currentPage - 1) * pageSize;
     const endIndex = startIndex + pageSize;
-    console.log('Pagination calc:', { currentPage, pageSize, startIndex, endIndex, totalTransactions: sortedTransactions.length });
     return sortedTransactions.slice(startIndex, endIndex);
   }, [sortedTransactions, currentPage, pageSize]);
 
@@ -142,33 +141,64 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   }, [sortedTransactions.length, currentPage, pageSize]);
 
   const handlePageChange = (page: number, newPageSize: number) => {
-    console.log('handlePageChange called:', { page, newPageSize, currentPage, pageSize });
-
     // Only update if values actually changed to avoid unnecessary re-renders
     if (newPageSize !== pageSize) {
-      console.log('Page size changed, resetting to page 1');
       setPageSize(newPageSize);
       setCurrentPage(1);
     } else if (page !== currentPage) {
-      console.log('Page changed to:', page);
       setCurrentPage(page);
-    } else {
-      console.log('No change needed');
     }
   };
 
   const handleEditTax = (transaction: Transaction) => {
-    setSelectedTransaction(transaction);
+    // If multiple transactions are selected, create an edit queue
+    if (selectedTransactions.length > 1) {
+      // Get all selected transaction objects
+      const queue = response?.data?.filter(t => selectedTransactions.includes(t.id)) || [];
+      // Find the index of the clicked transaction
+      const startIndex = queue.findIndex(t => t.id === transaction.id);
+
+      if (startIndex !== -1) {
+        // Reorder queue to start with the clicked transaction
+        const reorderedQueue = [...queue.slice(startIndex), ...queue.slice(0, startIndex)];
+        setEditQueue(reorderedQueue);
+        setEditQueueIndex(0);
+        setSelectedTransaction(reorderedQueue[0]);
+      }
+    } else {
+      // Single transaction edit
+      setEditQueue([]);
+      setEditQueueIndex(0);
+      setSelectedTransaction(transaction);
+    }
     setTaxEditorVisible(true);
   };
 
   const handleTaxEditorClose = () => {
     setTaxEditorVisible(false);
     setSelectedTransaction(null);
+    setEditQueue([]);
+    setEditQueueIndex(0);
   };
 
   const handleTaxEditorSuccess = () => {
     refetch();
+  };
+
+  const handleNext = () => {
+    const nextIndex = editQueueIndex + 1;
+    if (nextIndex < editQueue.length) {
+      setEditQueueIndex(nextIndex);
+      setSelectedTransaction(editQueue[nextIndex]);
+    } else {
+      // Finished editing all transactions
+      handleTaxEditorClose();
+      message.success('Finished editing all selected transactions');
+    }
+  };
+
+  const handleSkip = () => {
+    handleNext();
   };
 
   const handleViewDetails = (transaction: Transaction) => {
@@ -198,7 +228,6 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   };
 
   const handleFiltersChange = (newFilters: TransactionFilters) => {
-    console.log('Filters changed, resetting to page 1:', newFilters);
     // Reset pagination when filters change
     setCurrentPage(1);
   };
@@ -435,6 +464,11 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
         transaction={selectedTransaction}
         onClose={handleTaxEditorClose}
         onSuccess={handleTaxEditorSuccess}
+        onNext={editQueue.length > 0 ? handleNext : undefined}
+        onSkip={editQueue.length > 0 ? handleSkip : undefined}
+        hasNext={editQueue.length > 0 && editQueueIndex < editQueue.length - 1}
+        currentIndex={editQueue.length > 0 ? editQueueIndex : undefined}
+        totalCount={editQueue.length > 0 ? editQueue.length : undefined}
       />
     </div>
   );

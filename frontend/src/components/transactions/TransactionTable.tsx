@@ -335,8 +335,6 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
           : undefined
       }
       onChange={(paginationParam, __, sorter: any) => {
-        console.log('Table onChange:', { paginationParam, sorter });
-
         // Handle pagination changes
         if (paginationParam && onPageChange) {
           onPageChange(paginationParam.current || 1, paginationParam.pageSize || 50);
@@ -356,11 +354,8 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
 
           // Only trigger onSortChange if sort actually changed
           if (newSortBy !== prevSort.sortBy || newSortOrder !== prevSort.sortOrder) {
-            console.log('Sort changed from', prevSort, 'to', { newSortBy, newSortOrder });
             setPrevSort({ sortBy: newSortBy, sortOrder: newSortOrder });
             onSortChange(newSortBy, newSortOrder);
-          } else {
-            console.log('Sort unchanged, skipping onSortChange');
           }
         }
       }}
