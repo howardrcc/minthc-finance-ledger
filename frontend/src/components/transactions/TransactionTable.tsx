@@ -46,6 +46,7 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
   const [bulkEditorVisible, setBulkEditorVisible] = useState(false);
   const [selectedTransactionForHistory, setSelectedTransactionForHistory] = useState<Transaction | null>(null);
   const [taxHistory, setTaxHistory] = useState<any[]>([]);
+  const [lastSelectedIndex, setLastSelectedIndex] = useState<number | null>(null);
 
   // Track previous sort to detect actual changes
   const [prevSort, setPrevSort] = useState<{ sortBy?: string; sortOrder?: 'asc' | 'desc' }>({
@@ -82,6 +83,35 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
 
   const handleBulkEdit = () => {
     setBulkEditorVisible(true);
+  };
+
+  const handleRowClick = (record: Transaction, index: number, event: React.MouseEvent) => {
+    if (!showSelection) return;
+
+    const recordId = record.id;
+
+    if (event.shiftKey && lastSelectedIndex !== null) {
+      // Shift+Click: Select range
+      const start = Math.min(lastSelectedIndex, index);
+      const end = Math.max(lastSelectedIndex, index);
+      const rangeIds = transactions.slice(start, end + 1).map(t => t.id);
+
+      // Merge with existing selections
+      const newSelection = Array.from(new Set([...selectedTransactions, ...rangeIds]));
+      setSelectedTransactions(newSelection);
+    } else if (event.ctrlKey || event.metaKey) {
+      // Ctrl/Cmd+Click: Toggle individual
+      if (selectedTransactions.includes(recordId)) {
+        setSelectedTransactions(selectedTransactions.filter(id => id !== recordId));
+      } else {
+        setSelectedTransactions([...selectedTransactions, recordId]);
+      }
+      setLastSelectedIndex(index);
+    } else {
+      // Regular click: Select only this one (if checkboxes are shown)
+      // Don't interfere with normal clicking
+      return;
+    }
   };
 
   const getTaxSourceTag = (source: string) => {
@@ -284,24 +314,38 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
 
   return (
     <>
-      {showSelection && selectedTransactions.length > 0 && (
+      {showSelection && (
         <div style={{ marginBottom: 16, padding: '12px 16px', backgroundColor: '#f0f2f5', borderRadius: 6 }}>
-          <Space>
-            <Text strong>{selectedTransactions.length} transaction(s) selected</Text>
-            <Button
-              icon={<EditTwoTone />}
-              onClick={handleBulkEdit}
-              type="primary"
-              size="small"
-            >
-              Bulk Edit Tax
-            </Button>
-            <Button
-              onClick={() => setSelectedTransactions([])}
-              size="small"
-            >
-              Clear Selection
-            </Button>
+          <Space split={<span style={{ color: '#d9d9d9' }}>|</span>}>
+            {selectedTransactions.length > 0 ? (
+              <>
+                <Text strong>{selectedTransactions.length} transaction(s) selected</Text>
+                <Button
+                  icon={<EditTwoTone />}
+                  onClick={handleBulkEdit}
+                  type="primary"
+                  size="small"
+                >
+                  Bulk Edit Tax
+                </Button>
+                <Button
+                  onClick={() => setSelectedTransactions([])}
+                  size="small"
+                >
+                  Clear Selection
+                </Button>
+              </>
+            ) : (
+              <>
+                <Text type="secondary">Selection mode: Click checkboxes, or use Shift+Click for ranges, Ctrl/Cmd+Click for individual items</Text>
+                <Button
+                  onClick={() => setSelectedTransactions(transactions.map(t => t.id))}
+                  size="small"
+                >
+                  Select All on Page
+                </Button>
+              </>
+            )}
           </Space>
         </div>
       )}
@@ -330,10 +374,25 @@ const TransactionTable: React.FC<TransactionTableProps> = ({
         showSelection
           ? {
               selectedRowKeys: selectedTransactions,
-              onChange: (keys) => setSelectedTransactions(keys as number[]),
+              onChange: (keys) => {
+                setSelectedTransactions(keys as number[]);
+                // Update last selected index when using checkboxes
+                if (keys.length > 0) {
+                  const lastKey = keys[keys.length - 1];
+                  const index = transactions.findIndex(t => t.id === lastKey);
+                  if (index !== -1) setLastSelectedIndex(index);
+                }
+              },
             }
           : undefined
       }
+      onRow={(record, index) => ({
+        onClick: (event) => {
+          if (index !== undefined) {
+            handleRowClick(record, index, event);
+          }
+        },
+      })}
       onChange={(paginationParam, __, sorter: any) => {
         // Handle pagination changes
         if (paginationParam && onPageChange) {
