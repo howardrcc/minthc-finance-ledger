@@ -49,11 +49,10 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
   const handleFilterChange = (changedValues: any, allValues: any) => {
     // Convert form values to API format
     const apiFilters: TransactionFilters = {
-      search: allValues.search,
       tax_year: allValues.tax_year,
       tax_quarter: allValues.tax_quarter,
       categories: allValues.categories,
-      amount_range: allValues.amount_range
+      amount_range: allValues.amount_range && allValues.amount_range[0] !== undefined && allValues.amount_range[1] !== undefined
         ? [allValues.amount_range[0], allValues.amount_range[1]]
         : undefined,
       tax_status: allValues.tax_status,
@@ -61,7 +60,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
       review_status: allValues.review_status,
       tax_deductible: allValues.tax_deductible,
       risk_level: allValues.risk_level,
-      date_range: allValues.date_range
+      date_range: allValues.date_range && allValues.date_range[0] && allValues.date_range[1]
         ? [allValues.date_range[0].format('YYYY-MM-DD'), allValues.date_range[1].format('YYYY-MM-DD')]
         : undefined,
       tax_period: allValues.tax_period,
@@ -161,15 +160,6 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
         onValuesChange={handleFilterChange}
         size="small"
       >
-        {/* Quick Search */}
-        <Form.Item name="search" style={{ marginBottom: 16 }}>
-          <Input
-            placeholder="Search transactions..."
-            prefix={<SearchOutlined />}
-            allowClear
-          />
-        </Form.Item>
-
         {/* Period Presets */}
         {showPeriodPresets && (
           <div style={{ marginBottom: 16 }}>

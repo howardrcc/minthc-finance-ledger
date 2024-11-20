@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message, Segmented } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOutlined } from '@ant-design/icons';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message, Segmented, AutoComplete, Input, Tag, Select } from 'antd';
+import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOutlined, SearchOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
 import { useUserStore } from '@/stores/userStore';
@@ -12,6 +12,7 @@ import type { Transaction, PaginationParams, TransactionFilters } from '@/types/
 import { transactionApi } from '@/lib/api';
 
 const { Sider, Content } = Layout;
+const { Text } = Typography;
 
 interface TransactionListViewProps {
   title: string;
@@ -42,7 +43,18 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>(defaultStatusFilter);
   const [editQueueIndex, setEditQueueIndex] = useState<number>(0);
   const [editQueue, setEditQueue] = useState<Transaction[]>([]);
+  const [searchText, setSearchText] = useState<string>('');
+  const [debouncedSearchText, setDebouncedSearchText] = useState<string>('');
+  const [searchField, setSearchField] = useState<'all' | 'counterparty' | 'description' | 'category'>('all');
 
+  // Debounce search text (300ms delay)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearchText(searchText);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchText]);
 
   // Backend filters (for date ranges, categories, etc.)
   const backendFilters = useMemo(() => {
@@ -64,7 +76,42 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
     refetch,
   } = useTransactions(backendFilters, { page: 1, limit: 10000, sort_by: sortBy, sort_order: sortOrder });
 
-  // Client-side filtering by status
+  // Generate autocomplete options based on current data
+  const searchOptions = useMemo(() => {
+    if (!response?.data || !debouncedSearchText.trim()) return [];
+
+    const searchLower = debouncedSearchText.toLowerCase();
+    const suggestions = new Set<string>();
+
+    response.data.forEach(t => {
+      if (searchField === 'all' || searchField === 'counterparty') {
+        if (t.naam_rekening?.toLowerCase().includes(searchLower)) {
+          suggestions.add(t.naam_rekening);
+        }
+      }
+      if (searchField === 'all' || searchField === 'description') {
+        if (t.omschrijving?.toLowerCase().includes(searchLower)) {
+          suggestions.add(t.omschrijving);
+        }
+      }
+      if (searchField === 'all' || searchField === 'category') {
+        if (t.category?.toLowerCase().includes(searchLower)) {
+          suggestions.add(t.category);
+        }
+      }
+    });
+
+    return Array.from(suggestions).slice(0, 10).map(value => ({
+      value,
+      label: (
+        <div>
+          <Text>{value}</Text>
+        </div>
+      ),
+    }));
+  }, [response?.data, debouncedSearchText, searchField]);
+
+  // Client-side filtering by status and search
   const filteredTransactions = useMemo(() => {
     if (!response?.data) return [];
 
@@ -81,8 +128,30 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
       }
     }
 
+    // Apply search filter (debounced)
+    if (debouncedSearchText.trim()) {
+      const searchLower = debouncedSearchText.toLowerCase().trim();
+      filtered = filtered.filter(t => {
+        switch (searchField) {
+          case 'counterparty':
+            return t.naam_rekening?.toLowerCase().includes(searchLower);
+          case 'description':
+            return t.omschrijving?.toLowerCase().includes(searchLower);
+          case 'category':
+            return t.category?.toLowerCase().includes(searchLower);
+          case 'all':
+          default:
+            return (
+              t.naam_rekening?.toLowerCase().includes(searchLower) ||
+              t.omschrijving?.toLowerCase().includes(searchLower) ||
+              t.category?.toLowerCase().includes(searchLower)
+            );
+        }
+      });
+    }
+
     return filtered;
-  }, [response?.data, statusFilter, showStatusFilter]);
+  }, [response?.data, statusFilter, showStatusFilter, debouncedSearchText, searchField]);
 
   // Client-side sorting
   const sortedTransactions = useMemo(() => {
@@ -280,6 +349,71 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   return (
     <div>
       <Typography.Title level={2}>{title}</Typography.Title>
+
+      {/* Fancy Search Bar */}
+      <Card style={{ marginBottom: 16 }}>
+        <Space.Compact style={{ width: '100%' }}>
+          <Select
+            value={searchField}
+            onChange={(value) => {
+              setSearchField(value);
+              setCurrentPage(1);
+            }}
+            style={{ width: 150 }}
+          >
+            <Select.Option value="all">
+              <SearchOutlined /> All Fields
+            </Select.Option>
+            <Select.Option value="counterparty">Counterparty</Select.Option>
+            <Select.Option value="description">Description</Select.Option>
+            <Select.Option value="category">Category</Select.Option>
+          </Select>
+          <AutoComplete
+            style={{ width: '100%' }}
+            options={searchOptions}
+            value={searchText}
+            onChange={(value) => {
+              setSearchText(value);
+              setCurrentPage(1);
+            }}
+            onSelect={(value) => {
+              setSearchText(value);
+              setCurrentPage(1);
+            }}
+            filterOption={false}
+          >
+            <Input
+              size="large"
+              placeholder={
+                searchField === 'all'
+                  ? 'Search by counterparty, description, or category...'
+                  : `Search by ${searchField}...`
+              }
+              prefix={<SearchOutlined style={{ color: '#bfbfbf' }} />}
+              suffix={
+                searchText ? (
+                  <CloseCircleOutlined
+                    style={{ color: '#bfbfbf', cursor: 'pointer' }}
+                    onClick={() => {
+                      setSearchText('');
+                      setCurrentPage(1);
+                    }}
+                  />
+                ) : null
+              }
+              allowClear
+            />
+          </AutoComplete>
+        </Space.Compact>
+        {searchText && (
+          <div style={{ marginTop: 8 }}>
+            <Text type="secondary">
+              Showing {sortedTransactions.length} result{sortedTransactions.length !== 1 ? 's' : ''} for "{searchText}"
+              {searchField !== 'all' && ` in ${searchField}`}
+            </Text>
+          </div>
+        )}
+      </Card>
 
       {/* Status Filter Buttons - Only show if enabled */}
       {showStatusFilter && (
