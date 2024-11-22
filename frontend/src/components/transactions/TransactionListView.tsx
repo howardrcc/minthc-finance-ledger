@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message, Segmented, AutoComplete, Input, Tag, Select } from 'antd';
-import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOutlined, SearchOutlined, CloseCircleOutlined } from '@ant-design/icons';
+import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message, Segmented, AutoComplete, Input, Tag, Select, Button } from 'antd';
+import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOutlined, SearchOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined } from '@ant-design/icons';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
 import { useUserStore } from '@/stores/userStore';
@@ -270,6 +270,119 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
     handleNext();
   };
 
+  const handleExportCSV = () => {
+    try {
+      // Create CSV content from sorted transactions
+      const headers = [
+        'Date',
+        'Description',
+        'Counterparty',
+        'Amount',
+        'Category',
+        'Tax Amount',
+        'Tax Rate',
+        'Tax Source',
+        'Review Status',
+        'Confidence'
+      ];
+
+      const csvRows = [
+        headers.join(','),
+        ...sortedTransactions.map(t => [
+          new Date(t.boekings_datum).toLocaleDateString(),
+          `"${(t.omschrijving || '').replace(/"/g, '""')}"`,
+          `"${(t.naam_rekening || '').replace(/"/g, '""')}"`,
+          t.bedrag,
+          `"${(t.category || '').replace(/"/g, '""')}"`,
+          t.final_tax_amount,
+          (t.final_tax_rate * 100).toFixed(2) + '%',
+          t.tax_source,
+          t.review_status,
+          (t.confidence * 100).toFixed(1) + '%'
+        ].join(','))
+      ];
+
+      const csvContent = csvRows.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+
+      link.setAttribute('href', url);
+      link.setAttribute('download', `transactions_${new Date().toISOString().split('T')[0]}.csv`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      message.success(`Exported ${sortedTransactions.length} transactions to CSV`);
+    } catch (error) {
+      message.error('Failed to export CSV');
+      console.error('CSV export error:', error);
+    }
+  };
+
+  const handleExportExcel = () => {
+    try {
+      // Create HTML table for Excel
+      const headers = [
+        'Date',
+        'Description',
+        'Counterparty',
+        'Amount',
+        'Category',
+        'Tax Amount',
+        'Tax Rate',
+        'Tax Source',
+        'Review Status',
+        'Confidence'
+      ];
+
+      let html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">';
+      html += '<head><meta charset="UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>';
+      html += '<x:Name>Transactions</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet>';
+      html += '</x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--></head><body>';
+      html += '<table border="1"><thead><tr>';
+
+      headers.forEach(h => {
+        html += `<th>${h}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+
+      sortedTransactions.forEach(t => {
+        html += '<tr>';
+        html += `<td>${new Date(t.boekings_datum).toLocaleDateString()}</td>`;
+        html += `<td>${(t.omschrijving || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
+        html += `<td>${(t.naam_rekening || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
+        html += `<td>${t.bedrag}</td>`;
+        html += `<td>${(t.category || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
+        html += `<td>${t.final_tax_amount}</td>`;
+        html += `<td>${(t.final_tax_rate * 100).toFixed(2)}%</td>`;
+        html += `<td>${t.tax_source}</td>`;
+        html += `<td>${t.review_status}</td>`;
+        html += `<td>${(t.confidence * 100).toFixed(1)}%</td>`;
+        html += '</tr>';
+      });
+
+      html += '</tbody></table></body></html>';
+
+      const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+
+      link.setAttribute('href', url);
+      link.setAttribute('download', `transactions_${new Date().toISOString().split('T')[0]}.xls`);
+      link.style.visibility = 'hidden';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      message.success(`Exported ${sortedTransactions.length} transactions to Excel`);
+    } catch (error) {
+      message.error('Failed to export Excel');
+      console.error('Excel export error:', error);
+    }
+  };
+
   const handleViewDetails = (transaction: Transaction) => {
     Modal.info({
       title: 'Transaction Details',
@@ -405,14 +518,35 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
             />
           </AutoComplete>
         </Space.Compact>
-        {searchText && (
-          <div style={{ marginTop: 8 }}>
-            <Text type="secondary">
-              Showing {sortedTransactions.length} result{sortedTransactions.length !== 1 ? 's' : ''} for "{searchText}"
-              {searchField !== 'all' && ` in ${searchField}`}
-            </Text>
-          </div>
-        )}
+        <Row justify="space-between" align="middle" style={{ marginTop: 12 }}>
+          <Col>
+            {searchText && (
+              <Text type="secondary">
+                Showing {sortedTransactions.length} result{sortedTransactions.length !== 1 ? 's' : ''} for "{searchText}"
+                {searchField !== 'all' && ` in ${searchField}`}
+              </Text>
+            )}
+          </Col>
+          <Col>
+            <Space>
+              <Button
+                icon={<DownloadOutlined />}
+                onClick={handleExportCSV}
+                disabled={sortedTransactions.length === 0}
+              >
+                Export CSV
+              </Button>
+              <Button
+                icon={<FileExcelOutlined />}
+                onClick={handleExportExcel}
+                disabled={sortedTransactions.length === 0}
+                type="primary"
+              >
+                Export Excel
+              </Button>
+            </Space>
+          </Col>
+        </Row>
       </Card>
 
       {/* Status Filter Buttons - Only show if enabled */}

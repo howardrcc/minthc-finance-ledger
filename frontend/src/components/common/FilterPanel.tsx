@@ -42,7 +42,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
 }) => {
   const [form] = Form.useForm();
   const [filterName, setFilterName] = useState('');
-  const { filters, setFilters, resetFilters, saveFilter, loadFilter, savedFilters } =
+  const { filters, setFilters, resetFilters, saveFilter, loadFilter, savedFilters, deleteFilter } =
     useFilterStore();
   const { data: filterFields, isLoading: fieldsLoading } = useFilterFields();
 
@@ -321,6 +321,11 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
               {savedFilters.map((filter) => (
                 <Tag
                   key={filter.id}
+                  closable
+                  onClose={(e) => {
+                    e.preventDefault();
+                    deleteFilter(filter.id);
+                  }}
                   style={{ cursor: 'pointer' }}
                   onClick={() => handleLoadFilter(filter.id)}
                 >

@@ -160,6 +160,31 @@ finance-ledger/
 - 🔍 **Transaction Search**: Full-text search with sorting and pagination
 - 🎯 **Business Rules**: Automated categorization with rule management (planned)
 
+### Frontend Features & User Experience
+
+**Search & Filtering:**
+- **Smart Search Bar**: Multi-field search (counterparty, description, category) with 300ms debounce
+- **Autocomplete Suggestions**: Real-time suggestions from your transaction data
+- **Advanced Filters**: Date ranges, tax periods, categories, review status, risk levels
+- **Saved Filters**: Create, load, and delete custom filter sets
+  - ℹ️ **Note**: Saved filters are stored in browser localStorage and persist across sessions
+  - To clear saved filters, click the "X" icon on each saved filter tag or clear browser data
+
+**Transaction Selection:**
+- **Multiple Selection Methods**:
+  - Checkboxes for individual selection
+  - Shift+Click for range selection
+  - Ctrl/Cmd+Click for multi-select
+  - "Select All on Page" button
+- **Bulk Operations**: Edit tax overrides for multiple transactions sequentially
+- **Sequential Editing**: "Save & Next" and "Skip & Next" buttons for efficient multi-transaction editing
+
+**Tax Management:**
+- **Visual Tax Editor**: Quick VAT rate buttons (0%, 6%, 9%, 21%)
+- **Impact Analysis**: Real-time preview of tax override changes
+- **Category Assignment**: Searchable category dropdown with color indicators
+- **Confidence Indicators**: Visual progress indicators for AI confidence scores
+
 ### Professional System Components
 
 1. **Configuration Management**: All settings centralized in YAML files
