@@ -272,6 +272,29 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 
   const handleExportCSV = () => {
     try {
+      const { dateFormat, decimalSeparator, csvDelimiter } = preferences;
+
+      // Helper function to format date based on user preference
+      const formatDate = (dateStr: string) => {
+        const date = new Date(dateStr);
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+
+        return dateFormat === 'DD-MM-YYYY'
+          ? `${day}-${month}-${year}`
+          : `${month}/${day}/${year}`;
+      };
+
+      // Helper function to format number based on user preference
+      const formatNumber = (num: number | null | undefined) => {
+        if (num === null || num === undefined || isNaN(num)) {
+          return decimalSeparator === ',' ? '0,00' : '0.00';
+        }
+        const formatted = Number(num).toFixed(2);
+        return decimalSeparator === ',' ? formatted.replace('.', ',') : formatted;
+      };
+
       // Create CSV content from sorted transactions
       const headers = [
         'Date',
@@ -287,19 +310,19 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
       ];
 
       const csvRows = [
-        headers.join(','),
+        headers.join(csvDelimiter),
         ...sortedTransactions.map(t => [
-          new Date(t.boekings_datum).toLocaleDateString(),
+          formatDate(t.boekings_datum),
           `"${(t.omschrijving || '').replace(/"/g, '""')}"`,
           `"${(t.naam_rekening || '').replace(/"/g, '""')}"`,
-          t.bedrag,
+          formatNumber(t.bedrag),
           `"${(t.category || '').replace(/"/g, '""')}"`,
-          t.final_tax_amount,
-          (t.final_tax_rate * 100).toFixed(2) + '%',
+          formatNumber(t.final_tax_amount),
+          formatNumber(t.final_tax_rate * 100) + '%',
           t.tax_source,
           t.review_status,
-          (t.confidence * 100).toFixed(1) + '%'
-        ].join(','))
+          formatNumber(t.confidence * 100) + '%'
+        ].join(csvDelimiter))
       ];
 
       const csvContent = csvRows.join('\n');
@@ -323,6 +346,29 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 
   const handleExportExcel = () => {
     try {
+      const { dateFormat, decimalSeparator } = preferences;
+
+      // Helper function to format date based on user preference
+      const formatDate = (dateStr: string) => {
+        const date = new Date(dateStr);
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+
+        return dateFormat === 'DD-MM-YYYY'
+          ? `${day}-${month}-${year}`
+          : `${month}/${day}/${year}`;
+      };
+
+      // Helper function to format number based on user preference
+      const formatNumber = (num: number | null | undefined) => {
+        if (num === null || num === undefined || isNaN(num)) {
+          return decimalSeparator === ',' ? '0,00' : '0.00';
+        }
+        const formatted = Number(num).toFixed(2);
+        return decimalSeparator === ',' ? formatted.replace('.', ',') : formatted;
+      };
+
       // Create HTML table for Excel
       const headers = [
         'Date',
@@ -350,16 +396,16 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
 
       sortedTransactions.forEach(t => {
         html += '<tr>';
-        html += `<td>${new Date(t.boekings_datum).toLocaleDateString()}</td>`;
+        html += `<td>${formatDate(t.boekings_datum)}</td>`;
         html += `<td>${(t.omschrijving || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
         html += `<td>${(t.naam_rekening || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
-        html += `<td>${t.bedrag}</td>`;
+        html += `<td>${formatNumber(t.bedrag)}</td>`;
         html += `<td>${(t.category || '').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</td>`;
-        html += `<td>${t.final_tax_amount}</td>`;
-        html += `<td>${(t.final_tax_rate * 100).toFixed(2)}%</td>`;
+        html += `<td>${formatNumber(t.final_tax_amount)}</td>`;
+        html += `<td>${formatNumber(t.final_tax_rate * 100)}%</td>`;
         html += `<td>${t.tax_source}</td>`;
         html += `<td>${t.review_status}</td>`;
-        html += `<td>${(t.confidence * 100).toFixed(1)}%</td>`;
+        html += `<td>${formatNumber(t.confidence * 100)}%</td>`;
         html += '</tr>';
       });
 

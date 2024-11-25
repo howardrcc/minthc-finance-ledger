@@ -10,6 +10,10 @@ const defaultPreferences: UserPreferences = {
   showAggregations: true,
   compactView: false,
   theme: 'light',
+  locale: 'nl-NL', // Default to European/Dutch locale
+  dateFormat: 'DD-MM-YYYY',
+  decimalSeparator: ',',
+  csvDelimiter: ';',
 };
 
 export const useUserStore = create<UserStore>()(

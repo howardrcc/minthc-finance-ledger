@@ -41,4 +41,8 @@ export interface UserPreferences {
   showAggregations: boolean;
   compactView: boolean;
   theme: 'light' | 'dark' | 'auto';
+  locale: 'nl-NL' | 'en-US';
+  dateFormat: 'DD-MM-YYYY' | 'MM/DD/YYYY';
+  decimalSeparator: ',' | '.';
+  csvDelimiter: ';' | ',';
 }
