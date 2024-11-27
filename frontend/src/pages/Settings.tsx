@@ -1,10 +1,11 @@
 import React from 'react';
-import { Typography, Card, Form, Select, Switch, InputNumber, Button, Space, message, Divider } from 'antd';
+import { Typography, Card, Form, Select, Switch, InputNumber, Button, Space, App, Divider } from 'antd';
 import { useUserStore } from '@/stores/userStore';
 
 const { Title, Text } = Typography;
 
 const Settings: React.FC = () => {
+  const { message } = App.useApp();
   const { preferences, updatePreferences } = useUserStore();
   const [form] = Form.useForm();
 

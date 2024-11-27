@@ -164,11 +164,23 @@ finance-ledger/
 
 **Search & Filtering:**
 - **Smart Search Bar**: Multi-field search (counterparty, description, category) with 300ms debounce
-- **Autocomplete Suggestions**: Real-time suggestions from your transaction data
+  - Search across all fields or focus on specific field (counterparty, description, category)
+  - Real-time autocomplete suggestions from your transaction data
+  - Debounced for performance (300ms delay)
 - **Advanced Filters**: Date ranges, tax periods, categories, review status, risk levels
 - **Saved Filters**: Create, load, and delete custom filter sets
   - ℹ️ **Note**: Saved filters are stored in browser localStorage and persist across sessions
   - To clear saved filters, click the "X" icon on each saved filter tag or clear browser data
+
+**Export Functionality:**
+- **CSV Export**: Export filtered transactions to CSV format
+- **Excel Export**: Export filtered transactions to Excel-compatible format (.xls)
+- **Locale-Aware Formatting**: Automatically uses your regional preferences (Settings)
+  - Date format: DD-MM-YYYY (EU) or MM/DD/YYYY (US)
+  - Decimal separator: Comma (EU) or Period (US)
+  - CSV delimiter: Semicolon (EU) or Comma (US)
+- **Smart Filtering**: Exports respect all active filters, search terms, and sorting
+- **Date-Stamped Files**: Files named as `transactions_YYYY-MM-DD.csv` or `.xls`
 
 **Transaction Selection:**
 - **Multiple Selection Methods**:
@@ -184,6 +196,19 @@ finance-ledger/
 - **Impact Analysis**: Real-time preview of tax override changes
 - **Category Assignment**: Searchable category dropdown with color indicators
 - **Confidence Indicators**: Visual progress indicators for AI confidence scores
+
+**Settings & Customization:**
+- **Regional Preferences**: Configure locale-specific formatting
+  - **Locale Presets**: Quick switch between Dutch/European (nl-NL) and US English (en-US)
+  - **Date Format**: DD-MM-YYYY or MM/DD/YYYY
+  - **Decimal Separator**: Comma (1.234,56) or Period (1,234.56)
+  - **CSV Delimiter**: Semicolon (;) for European or Comma (,) for US
+- **Display Preferences**:
+  - Default page size (20, 50, 100, 200)
+  - Show/hide statistics aggregations
+  - Compact view toggle
+- **Persistence**: All settings saved to browser localStorage
+- **Export Impact**: Settings automatically apply to all CSV/Excel exports
 
 ### Professional System Components
 
@@ -223,6 +248,41 @@ The system uses DuckDB with these main objects:
 
 - **asn_transactie**: Main transaction table with columns for booking date, amounts, account details, descriptions
 - **vw_asn_transactie**: View that categorizes transactions and calculates VAT amounts (21% rate)
+
+## Working with the Web Application
+
+### Common Workflows
+
+**Reviewing and Approving Transactions:**
+1. Navigate to **Review Queue** to see pending transactions
+2. Use **filters** to focus on specific periods or categories
+3. Click **Edit Tax** on any transaction to modify tax amounts/rates
+4. Use **Approve** button to mark transactions as reviewed
+5. **Flag** transactions that need additional review
+
+**Bulk Transaction Processing:**
+1. Go to **Transactions** page
+2. Select multiple transactions using:
+   - Checkboxes for individual selection
+   - Shift+Click for range selection
+   - Ctrl/Cmd+Click for multi-select
+3. Click **Edit Tax** on any selected transaction
+4. Use **Save & Next** to process each transaction sequentially
+5. Use **Skip & Next** to move to next without changes
+
+**Exporting Data:**
+1. Apply desired **filters** and **search** to narrow down transactions
+2. Configure export format in **Settings** (optional):
+   - Choose locale preset (Dutch/European or US)
+   - Or customize date format, decimal separator, CSV delimiter
+3. Click **Export CSV** or **Export Excel** buttons
+4. Files download with your applied filters and format preferences
+
+**Managing Filters:**
+1. Use **Advanced Filters** panel to set date ranges, categories, etc.
+2. Click **Save** to create a reusable filter set
+3. Saved filters appear as **tags** - click to load, click **X** to delete
+4. Use **Quick Periods** buttons for common date ranges (Current Quarter, YTD, etc.)
 
 ## Working with the Professional System
 

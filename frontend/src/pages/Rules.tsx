@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Typography, Card, Table, Button, Space, Modal, Form, Input, Switch, message, Tag, Popconfirm } from 'antd';
+import { Typography, Card, Table, Button, Space, Modal, Form, Input, Switch, App, Tag, Popconfirm } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useUserStore } from '@/stores/userStore';
@@ -29,6 +29,7 @@ interface CategoryFormData {
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
 const Rules: React.FC = () => {
+  const { message } = App.useApp();
   const [form] = Form.useForm();
   const [modalVisible, setModalVisible] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, message, Segmented, AutoComplete, Input, Tag, Select, Button } from 'antd';
+import { Typography, Card, Space, Statistic, Row, Col, Modal, Layout, App, Segmented, AutoComplete, Input, Tag, Select, Button } from 'antd';
 import { CheckCircleOutlined, ClockCircleOutlined, FlagOutlined, UnorderedListOutlined, SearchOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined } from '@ant-design/icons';
 import { useTransactions } from '@/hooks/useTransactions';
 import { useFilterStore } from '@/stores/filterStore';
@@ -31,6 +31,7 @@ const TransactionListView: React.FC<TransactionListViewProps> = ({
   fixedReviewStatus,
   statsConfig = 'default',
 }) => {
+  const { message } = App.useApp();
   const { filters } = useFilterStore();
   const { preferences } = useUserStore();
   const { selectedTransactions } = useTransactionStore();
