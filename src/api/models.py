@@ -274,6 +274,75 @@ class CategoryResponse(BaseModel):
     created_by: str
 
 
+class AccountRequest(BaseModel):
+    """Request model for creating/updating accounts"""
+    account_number: str = Field(..., max_length=50, description="IBAN or account number")
+    account_name: str = Field(..., max_length=200, description="User-friendly display name")
+    account_type: Optional[str] = Field(None, max_length=50, description="Account type (checking, savings, etc.)")
+    bank_name: Optional[str] = Field('ASN', max_length=100, description="Bank name")
+    currency: Optional[str] = Field('EUR', max_length=3, description="Currency code")
+    description: Optional[str] = Field(None, description="Optional notes")
+    is_active: bool = Field(True, description="Whether account is active")
+    created_by: str = Field(..., max_length=100, description="User creating/updating the account")
+
+
+class AccountResponse(BaseModel):
+    """Response model for account data"""
+    account_number: str
+    account_name: str
+    account_type: Optional[str]
+    bank_name: str
+    currency: str
+    description: Optional[str]
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+    created_by: str
+
+    # Statistics (computed)
+    first_transaction_date: Optional[date]
+    last_transaction_date: Optional[date]
+    total_transactions: int
+    current_balance: Optional[Decimal]
+
+
+class AccountSummary(BaseModel):
+    """Summary model for account list views"""
+    account_number: str
+    account_name: str
+    account_type: Optional[str]
+    bank_name: str
+    is_active: bool
+    total_transactions: int
+    last_transaction_date: Optional[date]
+    current_balance: Optional[Decimal]
+
+
+class AccountStatsResponse(BaseModel):
+    """Detailed statistics for an account"""
+    account_number: str
+    account_name: str
+
+    # Transaction counts
+    total_transactions: int
+    transactions_by_year: Dict[int, int]
+    transactions_by_category: Dict[str, int]
+
+    # Financial summary
+    total_credits: Decimal
+    total_debits: Decimal
+    current_balance: Optional[Decimal]
+    average_transaction: Decimal
+
+    # Date ranges
+    first_transaction_date: Optional[date]
+    last_transaction_date: Optional[date]
+
+    # Review status
+    pending_review: int
+    flagged_transactions: int
+
+
 class APIError(BaseModel):
     """Standard API error response"""
     error: str

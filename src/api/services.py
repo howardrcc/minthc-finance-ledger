@@ -16,7 +16,8 @@ from storage.duckdb_manager import DuckDBManager
 from api.models import (
     TransactionFilters, PaginationParams, TransactionResponse,
     TaxOverrideRequest, TaxOverrideResponse, TaxSummaryResponse,
-    BulkUpdateRequest, PeriodComparisonResponse, CategoryRequest, CategoryResponse
+    BulkUpdateRequest, PeriodComparisonResponse, CategoryRequest, CategoryResponse,
+    AccountRequest, AccountResponse, AccountSummary, AccountStatsResponse
 )
 
 
