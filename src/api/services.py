@@ -715,3 +715,302 @@ class CategoryService:
                 created_by=result[8]
             )
         return None
+
+
+class AccountService:
+    """Service for managing accounts"""
+
+    def __init__(self, db_manager: DuckDBManager):
+        self.db = db_manager
+
+    def list_accounts(self, include_inactive: bool = False) -> List[AccountSummary]:
+        """Get all accounts with summary statistics"""
+        conn = self.db.connect()
+
+        # First, sync accounts table with transactions (auto-discover accounts)
+        self._sync_accounts_from_transactions(conn)
+
+        where_clause = "" if include_inactive else "WHERE a.is_active = TRUE"
+
+        query = f"""
+            SELECT
+                a.account_number,
+                a.account_name,
+                a.account_type,
+                a.bank_name,
+                a.is_active,
+                COALESCE(t.transaction_count, 0) as total_transactions,
+                t.last_transaction_date,
+                t.current_balance
+            FROM accounts a
+            LEFT JOIN (
+                SELECT
+                    rekening_nr_self,
+                    COUNT(*) as transaction_count,
+                    MAX(boekings_datum) as last_transaction_date,
+                    SUM(bedrag) as current_balance
+                FROM asn_transactie
+                WHERE is_current = TRUE
+                GROUP BY rekening_nr_self
+            ) t ON a.account_number = t.rekening_nr_self
+            {where_clause}
+            ORDER BY a.account_name, a.account_number
+        """
+
+        results = conn.execute(query).fetchall()
+
+        accounts = []
+        for row in results:
+            accounts.append(AccountSummary(
+                account_number=row[0],
+                account_name=row[1],
+                account_type=row[2],
+                bank_name=row[3],
+                is_active=row[4],
+                total_transactions=row[5] or 0,
+                last_transaction_date=row[6],
+                current_balance=row[7]
+            ))
+
+        return accounts
+
+    def get_account(self, account_number: str) -> Optional[AccountResponse]:
+        """Get detailed account information"""
+        conn = self.db.connect()
+
+        # Sync first
+        self._sync_accounts_from_transactions(conn)
+
+        query = """
+            SELECT
+                a.account_number,
+                a.account_name,
+                a.account_type,
+                a.bank_name,
+                a.currency,
+                a.description,
+                a.is_active,
+                a.created_at,
+                a.updated_at,
+                a.created_by,
+                a.first_transaction_date,
+                a.last_transaction_date,
+                a.total_transactions,
+                a.current_balance
+            FROM accounts a
+            WHERE a.account_number = ?
+        """
+
+        result = conn.execute(query, [account_number]).fetchone()
+
+        if result:
+            return AccountResponse(
+                account_number=result[0],
+                account_name=result[1],
+                account_type=result[2],
+                bank_name=result[3],
+                currency=result[4],
+                description=result[5],
+                is_active=result[6],
+                created_at=result[7],
+                updated_at=result[8],
+                created_by=result[9],
+                first_transaction_date=result[10],
+                last_transaction_date=result[11],
+                total_transactions=result[12] or 0,
+                current_balance=result[13]
+            )
+
+        return None
+
+    def create_account(self, account_data: AccountRequest) -> AccountResponse:
+        """Create a new account"""
+        conn = self.db.connect()
+
+        # Check if account already exists
+        existing = conn.execute(
+            "SELECT account_number FROM accounts WHERE account_number = ?",
+            [account_data.account_number]
+        ).fetchone()
+
+        if existing:
+            raise ValueError(f"Account {account_data.account_number} already exists")
+
+        # Insert new account
+        conn.execute("""
+            INSERT INTO accounts
+            (account_number, account_name, account_type, bank_name, currency,
+             description, is_active, created_by, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        """, [
+            account_data.account_number,
+            account_data.account_name,
+            account_data.account_type,
+            account_data.bank_name,
+            account_data.currency,
+            account_data.description,
+            account_data.is_active,
+            account_data.created_by
+        ])
+
+        # Update stats
+        self._update_account_stats(conn, account_data.account_number)
+
+        return self.get_account(account_data.account_number)
+
+    def update_account(self, account_number: str, account_data: AccountRequest) -> AccountResponse:
+        """Update an existing account"""
+        conn = self.db.connect()
+
+        # Check if account exists
+        existing = conn.execute(
+            "SELECT account_number FROM accounts WHERE account_number = ?",
+            [account_number]
+        ).fetchone()
+
+        if not existing:
+            raise ValueError(f"Account {account_number} not found")
+
+        # Update account
+        conn.execute("""
+            UPDATE accounts
+            SET account_name = ?,
+                account_type = ?,
+                bank_name = ?,
+                currency = ?,
+                description = ?,
+                is_active = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE account_number = ?
+        """, [
+            account_data.account_name,
+            account_data.account_type,
+            account_data.bank_name,
+            account_data.currency,
+            account_data.description,
+            account_data.is_active,
+            account_number
+        ])
+
+        return self.get_account(account_number)
+
+    def get_account_stats(self, account_number: str) -> Optional[AccountStatsResponse]:
+        """Get detailed statistics for an account"""
+        conn = self.db.connect()
+
+        # Get account info
+        account = self.get_account(account_number)
+        if not account:
+            return None
+
+        # Transactions by year
+        year_stats = conn.execute("""
+            SELECT EXTRACT(YEAR FROM boekings_datum) as year, COUNT(*) as count
+            FROM asn_transactie
+            WHERE rekening_nr_self = ? AND is_current = TRUE
+            GROUP BY year
+            ORDER BY year
+        """, [account_number]).fetchall()
+        transactions_by_year = {int(row[0]): row[1] for row in year_stats}
+
+        # Transactions by category
+        category_stats = conn.execute("""
+            SELECT COALESCE(category, 'Uncategorized') as cat, COUNT(*) as count
+            FROM asn_transactie
+            WHERE rekening_nr_self = ? AND is_current = TRUE
+            GROUP BY cat
+            ORDER BY count DESC
+        """, [account_number]).fetchall()
+        transactions_by_category = {row[0]: row[1] for row in category_stats}
+
+        # Financial summary
+        financial = conn.execute("""
+            SELECT
+                SUM(CASE WHEN bedrag > 0 THEN bedrag ELSE 0 END) as total_credits,
+                SUM(CASE WHEN bedrag < 0 THEN bedrag ELSE 0 END) as total_debits,
+                AVG(ABS(bedrag)) as avg_transaction,
+                MIN(boekings_datum) as first_date,
+                MAX(boekings_datum) as last_date
+            FROM asn_transactie
+            WHERE rekening_nr_self = ? AND is_current = TRUE
+        """, [account_number]).fetchone()
+
+        # Review status
+        review = conn.execute("""
+            SELECT
+                SUM(CASE WHEN review_status = 'pending' THEN 1 ELSE 0 END) as pending,
+                SUM(CASE WHEN review_status = 'flagged' THEN 1 ELSE 0 END) as flagged
+            FROM asn_transactie
+            WHERE rekening_nr_self = ? AND is_current = TRUE
+        """, [account_number]).fetchone()
+
+        return AccountStatsResponse(
+            account_number=account_number,
+            account_name=account.account_name,
+            total_transactions=account.total_transactions,
+            transactions_by_year=transactions_by_year,
+            transactions_by_category=transactions_by_category,
+            total_credits=financial[0] or Decimal(0),
+            total_debits=financial[1] or Decimal(0),
+            current_balance=account.current_balance,
+            average_transaction=financial[2] or Decimal(0),
+            first_transaction_date=financial[3],
+            last_transaction_date=financial[4],
+            pending_review=review[0] or 0,
+            flagged_transactions=review[1] or 0
+        )
+
+    def _sync_accounts_from_transactions(self, conn):
+        """Auto-discover and sync accounts from transactions table"""
+        # Get all unique account numbers from transactions
+        account_numbers = conn.execute("""
+            SELECT DISTINCT rekening_nr_self
+            FROM asn_transactie
+            WHERE rekening_nr_self IS NOT NULL
+        """).fetchall()
+
+        for (account_number,) in account_numbers:
+            # Check if account exists
+            existing = conn.execute(
+                "SELECT account_number FROM accounts WHERE account_number = ?",
+                [account_number]
+            ).fetchone()
+
+            if not existing:
+                # Create account with default name
+                conn.execute("""
+                    INSERT INTO accounts
+                    (account_number, account_name, bank_name, created_by)
+                    VALUES (?, ?, ?, ?)
+                """, [
+                    account_number,
+                    f"Account {account_number[-4:]}",  # Last 4 digits as default name
+                    'ASN',
+                    'system'
+                ])
+
+            # Update stats for this account
+            self._update_account_stats(conn, account_number)
+
+    def _update_account_stats(self, conn, account_number: str):
+        """Update computed statistics for an account"""
+        stats = conn.execute("""
+            SELECT
+                MIN(boekings_datum) as first_date,
+                MAX(boekings_datum) as last_date,
+                COUNT(*) as total_count,
+                SUM(bedrag) as balance
+            FROM asn_transactie
+            WHERE rekening_nr_self = ? AND is_current = TRUE
+        """, [account_number]).fetchone()
+
+        if stats:
+            conn.execute("""
+                UPDATE accounts
+                SET first_transaction_date = ?,
+                    last_transaction_date = ?,
+                    total_transactions = ?,
+                    current_balance = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE account_number = ?
+            """, [stats[0], stats[1], stats[2], stats[3], account_number])

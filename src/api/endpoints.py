@@ -17,10 +17,11 @@ from api.models import (
     TransactionFilters, PaginationParams, TransactionResponse,
     TaxOverrideRequest, TaxOverrideResponse, TaxSummaryResponse,
     BulkUpdateRequest, PeriodComparisonResponse, PaginatedResponse,
-    CategoryRequest, CategoryResponse, APIError
+    CategoryRequest, CategoryResponse, APIError,
+    AccountRequest, AccountResponse, AccountSummary, AccountStatsResponse
 )
 from api.services import (
-    TaxOverrideService, TransactionService, ReportingService, BulkOperationService, CategoryService
+    TaxOverrideService, TransactionService, ReportingService, BulkOperationService, CategoryService, AccountService
 )
 
 # Configure logging
