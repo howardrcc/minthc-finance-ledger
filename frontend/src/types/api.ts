@@ -141,3 +141,58 @@ export interface APIError {
   message: string;
   details?: Record<string, any>;
 }
+
+export interface Account {
+  account_number: string;
+  account_name: string;
+  account_type?: string;
+  bank_name: string;
+  currency: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  created_by: string;
+  first_transaction_date?: string;
+  last_transaction_date?: string;
+  total_transactions: number;
+  current_balance?: number;
+}
+
+export interface AccountSummary {
+  account_number: string;
+  account_name: string;
+  account_type?: string;
+  bank_name: string;
+  is_active: boolean;
+  total_transactions: number;
+  last_transaction_date?: string;
+  current_balance?: number;
+}
+
+export interface AccountStats {
+  account_number: string;
+  account_name: string;
+  total_transactions: number;
+  transactions_by_year: Record<number, number>;
+  transactions_by_category: Record<string, number>;
+  total_credits: number;
+  total_debits: number;
+  current_balance?: number;
+  average_transaction: number;
+  first_transaction_date?: string;
+  last_transaction_date?: string;
+  pending_review: number;
+  flagged_transactions: number;
+}
+
+export interface AccountRequest {
+  account_number: string;
+  account_name: string;
+  account_type?: string;
+  bank_name?: string;
+  currency?: string;
+  description?: string;
+  is_active?: boolean;
+  created_by: string;
+}

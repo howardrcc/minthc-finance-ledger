@@ -53,12 +53,13 @@ transaction_service = None
 reporting_service = None
 bulk_service = None
 category_service = None
+account_service = None
 
 
 @app.on_event("startup")
 async def startup_event():
     """Initialize services on startup"""
-    global db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service
+    global db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service, account_service
 
     try:
         db_manager = DuckDBManager()
@@ -67,6 +68,7 @@ async def startup_event():
         reporting_service = ReportingService(db_manager)
         bulk_service = BulkOperationService(db_manager, tax_service)
         category_service = CategoryService(db_manager)
+        account_service = AccountService(db_manager)
         logger.info("API services initialized successfully")
     except Exception as e:
         logger.error(f"Failed to initialize API services: {e}")
@@ -75,7 +77,7 @@ async def startup_event():
 
 def get_services():
     """Dependency injection for services"""
-    if not all([db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service]):
+    if not all([db_manager, tax_service, transaction_service, reporting_service, bulk_service, category_service, account_service]):
         raise HTTPException(status_code=503, detail="Services not initialized")
     return {
         'db': db_manager,
@@ -83,7 +85,8 @@ def get_services():
         'transactions': transaction_service,
         'reporting': reporting_service,
         'bulk': bulk_service,
-        'categories': category_service
+        'categories': category_service,
+        'accounts': account_service
     }
 
 
@@ -485,6 +488,97 @@ async def delete_category(
         logger.error(f"Delete category error: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
+# ============================================================================
+# ACCOUNT MANAGEMENT ENDPOINTS
+# ============================================================================
+
+@app.get("/api/v1/accounts", response_model=List[AccountSummary])
+async def list_accounts(
+    include_inactive: bool = Query(False, description="Include inactive accounts"),
+    services: Dict = Depends(get_services)
+):
+    """Get list of all accounts with summary statistics"""
+    try:
+        accounts = services['accounts'].list_accounts(include_inactive=include_inactive)
+        return accounts
+    except Exception as e:
+        logger.error(f"Account list error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/v1/accounts/{account_number}", response_model=AccountResponse)
+async def get_account(
+    account_number: str = PathParam(..., description="Account number or IBAN"),
+    services: Dict = Depends(get_services)
+):
+    """Get detailed information for a specific account"""
+    try:
+        account = services['accounts'].get_account(account_number)
+        if not account:
+            raise HTTPException(status_code=404, detail=f"Account {account_number} not found")
+        return account
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Account get error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/v1/accounts", response_model=AccountResponse, status_code=201)
+async def create_account(
+    account_data: AccountRequest,
+    services: Dict = Depends(get_services)
+):
+    """Create a new account"""
+    try:
+        account = services['accounts'].create_account(account_data)
+        return account
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error(f"Account creation error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/v1/accounts/{account_number}", response_model=AccountResponse)
+async def update_account(
+    account_number: str = PathParam(..., description="Account number or IBAN"),
+    account_data: AccountRequest = ...,
+    services: Dict = Depends(get_services)
+):
+    """Update an existing account"""
+    try:
+        account = services['accounts'].update_account(account_number, account_data)
+        return account
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        logger.error(f"Account update error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/v1/accounts/{account_number}/stats", response_model=AccountStatsResponse)
+async def get_account_stats(
+    account_number: str = PathParam(..., description="Account number or IBAN"),
+    services: Dict = Depends(get_services)
+):
+    """Get detailed statistics for an account"""
+    try:
+        stats = services['accounts'].get_account_stats(account_number)
+        if not stats:
+            raise HTTPException(status_code=404, detail=f"Account {account_number} not found")
+        return stats
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Account stats error: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ============================================================================
+# ERROR HANDLING
+# ============================================================================
 
 # Global exception handler
 @app.exception_handler(Exception)
