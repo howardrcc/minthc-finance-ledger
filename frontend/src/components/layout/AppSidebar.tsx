@@ -10,6 +10,7 @@ import {
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   BugOutlined,
+  BankOutlined,
 } from '@ant-design/icons';
 
 const { Sider } = Layout;
@@ -34,6 +35,11 @@ const menuItems = [
     key: '/rules',
     icon: <RobotOutlined />,
     label: 'Business Rules',
+  },
+  {
+    key: '/accounts',
+    icon: <BankOutlined />,
+    label: 'Accounts',
   },
   {
     key: '/settings',
