@@ -158,6 +158,7 @@ finance-ledger/
 - 💰 **Tax Override System**: Manual tax adjustments with audit trails
 - 📈 **Real-time Analytics**: Tax summaries by quarter/year with aggregations
 - 🔍 **Transaction Search**: Full-text search with sorting and pagination
+- 🏧 **Multi-Account Support**: Manage multiple bank accounts with user-friendly names
 - 🎯 **Business Rules**: Automated categorization with rule management (planned)
 
 ### Frontend Features & User Experience
@@ -218,20 +219,28 @@ finance-ledger/
    - `config/categorization_rules.yaml`: Transaction categorization logic
    - Platform-specific path resolution (Windows/Linux/portable)
 
-2. **Generic Ingestion System**:
+2. **Multi-Account Management**:
+
+   - **Account Discovery**: Auto-detects accounts from existing transactions
+   - **User-Friendly Names**: Rename accounts (e.g., "NL97..." → "Business Checking")
+   - **Account Metadata**: Set account type, bank name, description, active status
+   - **Statistics**: Transaction counts, balances, date ranges per account
+   - **Management UI**: Navigate to `/accounts` to manage all accounts
+
+3. **Generic Ingestion System**:
 
    - `TransactionIngestionManager`: Orchestrates multiple bank parsers
    - `BankParser`: Abstract base class for bank-specific CSV parsers
    - `StandardTransaction`: Unified data model for all transactions
    - Comprehensive data validation with configurable rules
 
-3. **Rule-Based Categorization**:
+4. **Rule-Based Categorization**:
 
    - `RulesEngine`: Configurable transaction categorization
    - Priority-based rule matching with confidence scores
    - VAT deductibility tracking and calculations
 
-4. **Data Validation Framework**:
+5. **Data Validation Framework**:
    - Checks for future dates, extreme amounts, duplicates
    - Configurable severity levels (error/warning/info)
    - Validation results integration with ingestion
@@ -283,6 +292,20 @@ The system uses DuckDB with these main objects:
 2. Click **Save** to create a reusable filter set
 3. Saved filters appear as **tags** - click to load, click **X** to delete
 4. Use **Quick Periods** buttons for common date ranges (Current Quarter, YTD, etc.)
+
+**Managing Accounts:**
+1. Navigate to **Accounts** page (in sidebar menu)
+2. View all your bank accounts with:
+   - Account numbers (IBAN)
+   - Transaction counts and balances
+   - Last transaction dates
+3. Click **Edit** on any account to:
+   - Set a user-friendly name (e.g., "Business Checking", "Personal Savings")
+   - Add account type (checking, savings, etc.)
+   - Add description or notes
+   - Toggle active/inactive status
+4. Use **Show Inactive** switch to view archived accounts
+5. Accounts are automatically discovered from imported transactions
 
 ## Working with the Professional System
 
@@ -379,8 +402,14 @@ finance-ledger.bat process data/ --bank asn
 
 ## Recent Updates
 
-### ✅ **Latest Improvements (September 2025)**
+### ✅ **Latest Improvements (October 2024)**
 
+- **🏧 Multi-Account Management**: Manage multiple bank accounts with user-friendly names
+  - Auto-discovery of accounts from transactions
+  - Account metadata management (names, types, descriptions)
+  - Per-account statistics (transaction counts, balances, date ranges)
+  - Active/inactive status management
+  - Navigate to `/accounts` to rename and manage your accounts
 - **🚀 Modern React Frontend**: Complete React 18 + TypeScript frontend with Antd UI
 - **🔧 Development Scripts**: Cross-platform PowerShell/Bash scripts for easy development
 - **🎯 VSCode Integration**: Full debugging and task configurations for seamless development
@@ -392,6 +421,15 @@ finance-ledger.bat process data/ --bank asn
 
 ## TODO
 
+### Multi-Account Support (In Progress)
+- [x] Account metadata management (names, types, descriptions)
+- [x] Account discovery from transactions
+- [x] Account management UI page
+- [ ] Account selection dashboard (landing page)
+- [ ] Account context filtering in transaction views
+- [ ] Account-based CSV ingestion workflow
+
+### Features & Enhancements
 - [ ] ignore VAT on international invoices/bank statements
 - [ ] create tutorial
 - [ ] what is the use of scheduling of the .csv is static/manual?
@@ -399,10 +437,12 @@ finance-ledger.bat process data/ --bank asn
 - [ ] so after ingestion, the first thing we want is validation;
   - Do we have all rows
   - What are totals debit/credit and is it the same as the yearly bank summary
+- [ ] while developing, many database locks and killing of the process. This is ca be a huge risk in terms of data loss.
+      has to be mitigated, maybe by make it clear the principles should be to be always to delete the database.
+
+### Completed
 - [x] remove all sql code from @storage\duckdb_manager.py into sql files
 - [x] all requirements.txt to newest version and pin versions from now on and update
 - [x] Modern React frontend with tax review interface
 - [x] FastAPI backend with comprehensive endpoints
 - [x] Development automation scripts and VSCode integration
-- [ ] while developing, many database locks and killing of the process. This is ca be a huge risk in terms of data loss.
-      has to be mitigated, maybe by make it clear the principles should be to be always to delete the database.
